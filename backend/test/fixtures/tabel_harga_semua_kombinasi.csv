@@ -1,0 +1,31 @@
+jenis_kertas,mode,laminating,harga_per_lembar,harga_bayar_1_lembar
+A4,B/W,tidak,333.33,1000
+A4,B/W,ya,5333.33,6000
+A4,Warna 10%,tidak,500.0,1000
+A4,Warna 10%,ya,5500.0,6000
+A4,Warna 30%,tidak,600.0,1000
+A4,Warna 30%,ya,5600.0,6000
+A4,Warna 70%,tidak,700.0,1000
+A4,Warna 70%,ya,5700.0,6000
+A4,Warna 100%,tidak,1000.0,1000
+A4,Warna 100%,ya,6000.0,6000
+Legal,B/W,tidak,333.33,1000
+Legal,B/W,ya,5333.33,6000
+Legal,Warna 10%,tidak,500.0,1000
+Legal,Warna 10%,ya,5500.0,6000
+Legal,Warna 30%,tidak,600.0,1000
+Legal,Warna 30%,ya,5600.0,6000
+Legal,Warna 70%,tidak,700.0,1000
+Legal,Warna 70%,ya,5700.0,6000
+Legal,Warna 100%,tidak,1000.0,1000
+Legal,Warna 100%,ya,6000.0,6000
+Kertas Sertif,B/W,tidak,3000.0,3000
+Kertas Sertif,B/W,ya,8000.0,8000
+Kertas Sertif,Warna 10%,tidak,3000.0,3000
+Kertas Sertif,Warna 10%,ya,8000.0,8000
+Kertas Sertif,Warna 30%,tidak,3000.0,3000
+Kertas Sertif,Warna 30%,ya,8000.0,8000
+Kertas Sertif,Warna 70%,tidak,3000.0,3000
+Kertas Sertif,Warna 70%,ya,8000.0,8000
+Kertas Sertif,Warna 100%,tidak,3000.0,3000
+Kertas Sertif,Warna 100%,ya,8000.0,8000

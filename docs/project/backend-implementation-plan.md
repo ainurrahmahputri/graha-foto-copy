@@ -4,41 +4,92 @@ Penanggung jawab: Cut Fenny Nandalita (AI Full-Stack Developer)
 Dikerjakan per tahap. Setiap tahap diperiksa dulu sebelum lanjut ke tahap berikutnya.
 Tidak ada commit tanpa izin pemilik repo.
 
-## Tahap 1. Setup Express (selesai, menunggu review)
+## Keputusan dari diskusi mentor (5 Desember 2026)
+
+| Topik | Keputusan |
+|---|---|
+| Deploy | Vercel (frontend), Railway (backend), Supabase (database + storage) sudah tepat. Mulai dengan paket gratis, evaluasi pemakaian 2-3 bulan sebelum mempertimbangkan berbayar dan domain. |
+| Kapasitas Supabase | Waspadai batas kapasitas (sekitar 1 GB). Batasi ukuran file dan hapus berkas pesanan secara berkala. |
+| Arsitektur | Frontend hanya lewat REST API, tidak mengakses database langsung. Harga wajib dihitung di server. Frontend boleh menghitung pratinjau sederhana, tetapi angka resmi dari backend. |
+| Identitas pelanggan | Pelanggan tanpa akun dikenali lewat ID klien berbentuk UUID. Login Google atau email disediakan sebagai pilihan, bukan kewajiban. Referensi alur: ESB Order (pemesanan tanpa login, login opsional). |
+| Admin | JWT dari `POST /auth/login`. |
+| Upload berkas | Signed URL: frontend kirim metadata ke Express, Express membuat signed URL dengan nama file dari server, frontend unggah langsung ke Supabase Storage, frontend memberi tahu Express, Express mengecek objek di Storage. |
+| Analisis warna | Dijalankan di latar belakang (rawan timeout jika ditunggu dalam satu request). Status pesanan "sedang dihitung", frontend mengecek dengan polling. Layanan Python mengunduh berkas dari Storage. |
+| Hasil analisis | Disimpan per halaman (persentase dan kelas warna) supaya admin bisa melihat halaman mana yang berwarna. |
+
+## Tahap 1. Setup Express (selesai)
 - `backend/package.json` (ES module, Node 20+), dependensi: `express`, `cors`, `dotenv`
 - `src/app.js`: CORS (izinkan header `Authorization`, `X-Client-Id`, `Content-Type`), parser JSON, prefix `/api`
 - `src/server.js`: membaca `.env`, menjalankan server di `PORT` (default 3000, sama dengan proxy Vite)
 - `GET /api/health` -> `200 { status: "ok", time }`
-- Format error sesuai `docs/API.md`: `{ "message": "..." }` untuk 404 dan 500
+- Format error `{ "message": "..." }` untuk 404, 400 (JSON rusak) dan 500
 - `.env.example` (PORT, CORS_ORIGIN)
-- Cek: `npm run dev`, lalu buka `http://localhost:3000/api/health`
 
-## Tahap 2. Konfigurasi tarif
+## Tahap 2. Konfigurasi tarif (selesai)
 - Salin `tarif.json` ke `src/config/tarif.json`
 - `src/config/tarif.js`: memuat dan memvalidasi (jenis kertas, kelas warna, tarif per kelas, laminating, pembulatan). Server gagal start dengan pesan jelas kalau tarif rusak
-- `GET /api/tarif` (publik) supaya frontend bisa menampilkan daftar harga dari sumber yang sama
+- Salin `konfigurasi_kelas.json` (batas kelas warna) sebagai konfigurasi terpisah, dipakai bersama tim AI
+- `GET /api/tarif` (publik) supaya frontend menampilkan daftar harga dan menghitung pratinjau dari sumber yang sama
+- Tes: `npm test` (8 tes validasi konfigurasi)
 
-## Tahap 3. Modul hitung harga + 35 kasus uji
-- `src/services/harga.js`: fungsi murni `hitungHarga({ jenisKertas, halBw, hal10, hal30, hal70, hal100, rangkap, laminating })`
+## Tahap 3. Modul hitung harga (selesai)
+- `src/services/harga.js`:
+  - `hitungHarga({ jenisKertas, halamanBw, halamanWarna: { 10, 30, 70, 100 }, rangkap, laminating })` -> `{ totalHalaman, totalLembar, rincian, hargaMentah, hargaEstimasi, tarifSimulasi, versiTarif }`
+  - `kelasDariPersen(persen)` dan `ringkasHalaman(daftarPersen)` untuk mengubah hasil analisis per halaman menjadi jumlah halaman per kelas (dipakai di Tahap 7)
+  - Input tidak valid -> `HargaError` (status 400) dengan pesan yang bisa ditampilkan ke pengguna
 - Aturan dari `tarif.json`: B/W Rp1.000 per 3 lembar, tarif per kelas warna, laminating per lembar, pembulatan sekali di akhir (ke atas, kelipatan 1.000, minimum 1.000, toleransi 1e-6)
-- Tes `node:test` (tanpa dependensi tambahan) memakai `kasus_uji_harga.csv`, 35 kasus harus lolos
-- Koordinasi: modul harga di project plan adalah tugas Syifaunnisa. Sepakati apakah kode ini dipakai, atau aturannya dari Syifaunnisa dan backend hanya mengintegrasikan
+- Tes (`npm test`): 35 kasus uji, 1.131 pesanan sintetis, 30 kombinasi tarif, pembulatan, validasi input, kelas warna. Data uji di `test/fixtures/`
+- Koordinasi: modul harga di project plan adalah tugas Syifaunnisa. Aturan dan kasus ujinya dari Syifaunnisa, kode diintegrasikan di backend
 
 ## Tahap 4. Database Supabase
-- `docs/database/schema.sql`: tabel `orders`, `order_files` (termasuk hasil analisis per halaman/kelas warna), status pesanan
+- `docs/database/schema.sql`:
+  - `orders`: `code` unik, `client_id` (UUID), `user_id` (nullable, untuk login opsional), opsi cetak (jenis kertas, rangkap, laminating, catatan), `status_analisis`, `status`, `harga_estimasi`, `created_at`
+  - `order_files`: `order_code`, `idx`, `nama_asli`, `storage_path` (nama dari server), `ukuran`, `jumlah_halaman`, `upload_selesai`
+  - `order_pages`: `file_id`, `no_halaman`, `persen_warna`, `kelas_warna` (0/10/30/70/100)
+- Status analisis: `menunggu_upload` -> `dihitung` -> `siap` / `gagal`
+- Status pesanan (sesuai project plan): `belum_selesai` / `selesai`
 - `src/config/supabase.js`: klien Supabase dari `.env` (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, hanya di server)
+- Bucket Storage privat `order-files`
 - Pembuatan project Supabase dan pengisian `.env` dilakukan sendiri oleh pemilik akun
 
 ## Tahap 5. Endpoint pesanan dasar
-- `POST /api/orders`, `GET /api/orders/mine`, `GET /api/orders` (admin), `GET /api/orders/:code`, `PATCH /api/orders/:code` (ubah status)
+- `POST /api/orders` (buat pesanan + metadata berkas), `GET /api/orders/mine`, `GET /api/orders/:code`
+- Admin: `GET /api/orders`, `PATCH /api/orders/:code` (ubah status)
+- Validasi `X-Client-Id` berformat UUID
 - Server selalu menghitung ulang harga, tidak percaya angka dari browser
 - Hasil analisis warna memakai data tiruan (`src/services/analisis.js`) sampai layanan AI siap (pencegahan R4)
 
-## Menunggu keputusan setelah diskusi mentor
-- Autentikasi: pelanggan tanpa akun (`X-Client-Id`) atau login mahasiswa seperti di project plan
-- Upload PDF: signed URL langsung ke Supabase Storage atau lewat Express
-- Integrasi layanan Python: service terpisah atau tidak, request langsung atau proses latar belakang
-- Polling atau Supabase Realtime
+## Tahap 6. Upload berkas lewat signed URL
+1. `POST /api/orders/:code/files` -> Express mencatat metadata, status `menunggu_upload`, membalas signed upload URL per berkas dengan nama dari server
+2. Frontend mengunggah langsung ke Supabase Storage
+3. `POST /api/orders/:code/files/complete` -> Express mengecek objek ada di Storage (ukuran, tipe PDF), lalu memulai analisis
+- Batas ukuran file dan jumlah halaman disepakati bersama tim (kapasitas Supabase, risiko R9)
+- Berkas dihapus otomatis setelah pesanan selesai atau setelah X hari
+
+## Tahap 7. Analisis di latar belakang + polling
+- Setelah upload dikonfirmasi: status `dihitung`, Express meminta layanan Python menganalisis (Python mengunduh berkas dari Storage)
+- Hasil per halaman disimpan ke `order_pages`, lalu harga dihitung dan status menjadi `siap`
+- Gagal atau timeout: status `gagal` dengan pesan yang jelas
+- `GET /api/orders/:code/status` untuk polling frontend
+- Admin melihat daftar halaman berwarna per berkas
+
+## Tahap 8. Autentikasi
+- Admin: `POST /api/auth/login`, password di-hash (bcrypt), JWT
+- Login pelanggan opsional (Google atau email, kemungkinan lewat Supabase Auth). Pesanan lama milik `client_id` dihubungkan ke akun saat pelanggan login. Dikerjakan setelah alur utama MVP berjalan
+
+## Untuk tim lain
+- Frontend (Ainur): ganti `clientId()` di `frontend/src/api/client.js` dari `Math.random` ke `crypto.randomUUID()`; sesuaikan alur upload ke signed URL dan polling status analisis
+- AI (Nabil, Raihan): layanan Python menerima ID/path berkas, mengunduh dari Storage, mengembalikan persentase dan kelas warna per halaman. Format request/response disepakati sebelum Tahap 7
+
+## Perlu keputusan tim: batas kelas warna
+`konfigurasi_kelas.json` memakai batas 10 / 45 / 70 / 100 (halaman 10-45% masuk kelas 30), tetapi label di `label_halaman.csv` (dataset AI) memakai aturan bulatkan ke atas 10 / 30 / 70 / 100 (cocok 1.000 dari 1.000 halaman). Akibatnya 88 halaman dengan warna 30-45% dihargai Rp600 menurut konfigurasi, tetapi Rp700 menurut label.
+- Tanyakan ke Pak Herman: halaman 40% warna dikenai tarif 30% atau 70%?
+- Setelah diputuskan, cukup ubah `backend/src/config/konfigurasi_kelas.json` (dan samakan dengan dataset AI). Kode tidak perlu diubah.
+
+## Belum terjawab mentor
+- Perlu model ML/DL, atau pengolahan citra (rasio piksel berwarna) sudah cukup untuk learning path AI Engineer?
+- Perlu kolom terpisah untuk estimasi sistem dan harga yang dikonfirmasi admin?
+- Fitur pembayaran, stok dan keuangan di frontend (di luar cakupan MVP): dihapus atau dipertahankan sebagai fitur tambahan?
 
 ## Konflik yang harus diputuskan sebelum Tahap 3 dan 5
 `docs/API.md` masih memakai model harga dan status versi lama, yang berbeda dengan `tarif.json` dan project plan:
@@ -50,6 +101,7 @@ Tidak ada commit tanpa izin pemilik repo.
 | Layanan tambahan | jilid (staples, spiral) | laminating; jilid belum punya tarif |
 | Pembulatan | tidak ada | ke atas kelipatan 1.000, minimum 1.000 |
 | Status | 7 status + alur bukti bayar | belum selesai / selesai |
+| Upload | multipart ke Express | signed URL ke Supabase Storage (keputusan mentor) |
 | Pembayaran, stok, keuangan | ada endpoint | di luar cakupan MVP |
 
-Usulan: backend mengikuti `tarif.json` dan project plan, lalu `docs/API.md` dan frontend diperbarui menyesuaikan.
+Usulan: backend mengikuti `tarif.json`, project plan dan keputusan mentor, lalu `docs/API.md` dan frontend diperbarui menyesuaikan.
