@@ -44,8 +44,8 @@ Status yang dipakai: `400` input salah, `401` belum login, `403` bukan pemilik p
   "pickupLabel": "Senin, 23 November",
   "note": "halaman 1-10 saja",
   "pages": 12,              // total halaman semua file
-  "total": 24000,           // rupiah, DIHITUNG SERVER
-  "status": "draft",        // draft | menunggu | dikonfirmasi | dicetak | siap | selesai | ditolak
+  "total": 24000,           // rupiah, DIHITUNG SERVER. null selama status "menghitung"
+  "status": "draft",        // menghitung | draft | menunggu | dikonfirmasi | dicetak | siap | selesai | ditolak
   "payMethod": "qris",      // ada setelah bukti dikirim: "qris" | "ewallet" | "bank"
   "hasProof": false,
   "ai": { "manual": false, "match": true, "amount": 24000, "method": "QRIS", "datetime": null, "note": "..." },
@@ -53,6 +53,8 @@ Status yang dipakai: `400` input salah, `401` belum login, `403` bukan pemilik p
   "createdAt": 1763890000000
 }
 ```
+
+Harga yang tampil di front end sebelum status `draft` hanya perkiraan. Total resmi selalu dari server.
 
 `ai` hanya ada setelah bukti dikirim. `ai.manual = true` berarti AI tidak tersedia dan admin harus cek sendiri.
 
@@ -107,7 +109,7 @@ Harga diambil dari konfigurasi toko (`GET /config`).
 
 | Method | Path | Keterangan |
 |---|---|---|
-| POST | `/orders` | **multipart**. Field `data` = string JSON `{ name, wa, color, size, sides, copies, bind, pickup, note, files: [{ name, pages }] }`. Field `files` = file-file (urutan sama dengan `data.files`). Server membuat `code`, menghitung `total`, menyimpan `clientId` dari header, status `draft`. Respons `201 Order`. Batas: 2,5 MB per file non-gambar. |
+| POST | `/orders` | **multipart**. Field `data` = string JSON `{ name, wa, color, size, sides, copies, bind, pickup, note, files: [{ name, pages }] }`. Field `files` = file-file (urutan sama dengan `data.files`). Server membuat `code`, menyimpan `clientId` dari header, lalu memulai penentuan harga (analisis dokumen). Respons `201 Order` dengan `status: "menghitung"` dan `total: null`. Setelah harga siap, server mengubah status jadi `draft` dan mengisi `total`. Front end memantau lewat `GET /orders/mine` (tiap 2 detik selama layar bayar menunggu harga). Kalau layanan analisis tidak tersedia, server memakai rumus tarif tetap di bagian "Rumus harga" dan langsung `draft`. Batas: 2,5 MB per file non-gambar. |
 | GET | `/orders/mine` | Semua pesanan milik `X-Client-Id`, terbaru dulu. `200 Order[]`. Dipanggil tiap 5 detik saat pelanggan membuka aplikasinya. |
 | POST | `/orders/:code/proof` | **multipart**. Field `file` (gambar bukti, JPEG) dan `method` (`qris`/`ewallet`/`bank`). Hanya pemilik pesanan (`clientId` cocok). Server menjalankan cek AI (lihat di bawah). Lolos atau AI tidak tersedia: status jadi `menunggu`, respons `200 Order` dengan `ai`. Ditolak AI: `422`. |
 

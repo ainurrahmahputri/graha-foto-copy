@@ -4,6 +4,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export const ST = {
+  menghitung: "Sedang dihitung",
   draft: "Menunggu pembayaran",
   menunggu: "Menunggu konfirmasi",
   dikonfirmasi: "Dikonfirmasi",

@@ -24,7 +24,7 @@ export default function Step2() {
   };
 
   useBar({
-    label: "Total", amount: calc.total, back: true, busy, disabled: busy,
+    label: "Perkiraan", amount: calc.total, back: true, busy, disabled: busy,
     text: busy ? "Menyimpan…" : order ? "Lanjut bayar" : failed ? "Coba lagi" : "Buat pesanan",
     onNext: () => (order ? goTab(3) : create()),
     onBack: () => goTab(1),
@@ -40,7 +40,7 @@ export default function Step2() {
     <>
       <PageTitle step="Langkah 2 · Konfirmasi" a="Cek" b="pesananmu" />
       <div className="sumc">
-        <small>Total pesanan</small>
+        <small>Perkiraan total</small>
         <div className="amt"><Num value={calc.total} dur={800} fmt={rp} /></div>
         {rows.map(([l, v], i) => (<div className="r" key={l} style={{ "--i": i }}><span>{l}</span><b>{v}</b></div>))}
       </div>
@@ -52,6 +52,7 @@ export default function Step2() {
           <tr><td>Tanggal ambil</td><td>{dayLabel(draft.pickup === "today" ? 0 : 1)}</td></tr>
           {draft.note && <tr><td>Catatan</td><td>{draft.note}</td></tr>}
         </tbody></table>
+        <div className="note">Harga resmi dihitung setelah berkasmu dianalisis. Angka di atas masih perkiraan.</div>
         {!isOpen(cfg) && <div className="note">Toko sedang tutup. Pesananmu tetap dicatat dan diproses saat buka.</div>}
         {msg && <div className="note">{msg}</div>}
       </div>

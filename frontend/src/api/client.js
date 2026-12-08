@@ -8,12 +8,19 @@ import { demoApi } from "./demo.js";
 const BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 /* ID perangkat pelanggan (tanpa login). Dikirim sebagai header X-Client-Id. */
+/* ID perangkat: acak yang kuat (crypto), bukan Math.random */
+function newId() {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return "c" + c.randomUUID().replace(/-/g, "");
+  const b = new Uint8Array(16); c.getRandomValues(b);
+  return "c" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
 export function clientId() {
   try {
     let id = localStorage.getItem("gfc_uid");
-    if (!id) { id = "c" + Math.random().toString(36).slice(2, 12); localStorage.setItem("gfc_uid", id); }
+    if (!id) { id = newId(); localStorage.setItem("gfc_uid", id); }
     return id;
-  } catch { return "c" + Math.random().toString(36).slice(2, 12); }
+  } catch { return newId(); }
 }
 
 let token = null;

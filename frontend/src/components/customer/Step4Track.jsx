@@ -31,7 +31,7 @@ export default function Step4() {
     <>
       <PageTitle step="Langkah 4 · Lacak" a="Pantau" b="pesanan" art="none" />
       {myOrders.length ? myOrders.map((o) => {
-        const idx = FLOW.indexOf(o.status), rej = o.status === "ditolak", draft = o.status === "draft", m = STMSG[o.status];
+        const idx = FLOW.indexOf(o.status), rej = o.status === "ditolak", draft = o.status === "draft", calcing = o.status === "menghitung", m = STMSG[o.status];
         return (
           <div key={o.code} data-code={o.code} className={"card trk" + (flash.has(o.code) ? " flash" : "")}>
             <span className="code" onClick={() => copyCode(o.code)}>{o.code}</span>
@@ -39,6 +39,8 @@ export default function Step4() {
             <div className={"tstat s-" + o.status}>{ST[o.status]}</div>
             {rej ? (
               <div className="res bad"><b>Pesanan ditolak</b>{o.adminNote || "Hubungi toko untuk info lebih lanjut."}</div>
+            ) : calcing ? (
+              <div className="res warn"><b>Harga lagi dihitung</b>Berkasmu dianalisis dulu. Tombol bayar muncul sebentar lagi.</div>
             ) : draft ? (
               <>
                 <div className="res warn"><b>Belum dibayar</b>Selesaikan pembayaran supaya pesananmu diproses.</div>
@@ -66,7 +68,7 @@ export default function Step4() {
               <p><b>{o.name}</b></p>
               <p className="tf">{o.files.map((f, i) => <span key={i}>{f.name}<br /></span>)}</p>
               <p className="tp">Diambil {o.pickupLabel || ""}</p>
-              <div className="ttot">{rp(o.total)}</div>
+              <div className="ttot">{o.total == null ? "Menghitung…" : rp(o.total)}</div>
             </div>
           </div>
         );

@@ -51,7 +51,7 @@ export default function Calculator() {
             <i key={k} style={{ bottom: k * 3.4 + "px", "--r": tilt[k], "--x": (k % 2 ? 1.5 : -1.5) + "px" }} />
           ))}
         </div>
-        <div className="tx"><small>{pages} hlm × {rp(unit)}</small><b><Num value={total} dur={380} fmt={rp} /></b></div>
+        <div className="tx"><small>Perkiraan · {pages} hlm × {rp(unit)}</small><b><Num value={total} dur={380} fmt={rp} /></b></div>
       </div>
       <button className="btn gold sm" onClick={(e) => wipe(e, () => { go("app"); goTab(1); toast("Pilihanmu dibawa ke pesanan"); })}>
         Pakai untuk pesananku
