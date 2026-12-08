@@ -76,6 +76,7 @@ export function AppProvider({ children }) {
           toast("Status pesananmu: " + ST[o.status]); hap([10, 30, 10]);
           if (o.status === "siap") setTimeout(() => { const c = document.querySelector(`[data-code="${o.code}"] .code`); if (c) burst(c); }, 300);
         }
+        if (p === "menghitung" && o.status === "draft") { toast("Harga pesananmu sudah siap"); hap([10, 30, 10]); }
         lastSt.current[o.code] = o.status;
       });
       setMyOrders(rows);

@@ -43,7 +43,7 @@ export default function Admin() {
     if (!on) return;
     const warm = performance.now() - t0.current < 1600, fresh = [], changed = [];
     orders.forEach((o) => {
-      if (o.status === "draft") { stat.current[o.code] = o.status; return; }
+      if (o.status === "draft" || o.status === "menghitung") { stat.current[o.code] = o.status; return; }
       if (!seen.current.has(o.code)) { seen.current.add(o.code); if (!warm) fresh.push(o); }
       else if (stat.current[o.code] !== o.status && !warm) changed.push(o.code);
       stat.current[o.code] = o.status;

@@ -28,6 +28,15 @@ const genCode = () => {
 };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+/* Simulasi analisis harga: setelah beberapa detik, "menghitung" jadi "draft" dengan total resmi */
+function settle() {
+  let ch = false;
+  db.orders.forEach((o) => {
+    if (o.status === "menghitung" && Date.now() >= o.readyAt) { o.status = "draft"; o.total = o.estTotal; ch = true; }
+  });
+  if (ch) save();
+}
+
 export const demoApi = {
   isDemo: true,
   async login(username, password) {
@@ -59,12 +68,12 @@ export const demoApi = {
       code, uid, name: form.name.trim(), wa: form.wa.trim(), files: metas,
       color: form.color, size: form.size, sides: form.sides, copies: form.copies, bind: form.bind,
       pickup: form.pickup, pickupLabel: dayLabel(form.pickup === "today" ? 0 : 1), note: form.note,
-      pages: c.pages, total: c.total, status: "draft", hasProof: false, createdAt: Date.now(),
+      pages: c.pages, total: null, status: "menghitung", readyAt: Date.now() + 2500, estTotal: c.total, hasProof: false, createdAt: Date.now(),
     };
     db.orders.push(o); save();
     return clone(o);
   },
-  async myOrders(uid) { return clone(db.orders.filter((o) => o.uid === uid).sort((a, b) => b.createdAt - a.createdAt)); },
+  async myOrders(uid) { settle(); return clone(db.orders.filter((o) => o.uid === uid).sort((a, b) => b.createdAt - a.createdAt)); },
 
   /* Demo tidak punya AI: bukti selalu "cek manual". Di Express, AI dijalankan oleh server. */
   async sendProof(code, blob, method) {
@@ -79,7 +88,7 @@ export const demoApi = {
     return clone(o);
   },
 
-  async listOrders() { return clone([...db.orders].sort((a, b) => b.createdAt - a.createdAt)); },
+  async listOrders() { settle(); return clone([...db.orders].sort((a, b) => b.createdAt - a.createdAt)); },
   async updateOrder(code, patch) {
     const o = db.orders.find((x) => x.code === code);
     if (!o) throw new Error("Pesanan tidak ditemukan");
