@@ -313,3 +313,48 @@ test("admin belum dikonfigurasi: 503 dengan petunjuk", async () => {
     process.env.ADMIN_API_KEY = simpan;
   }
 });
+
+// ---------------- kelas tarif ditentukan model AI ----------------
+
+// 14 halaman dari keluaran model tim AI (Project Brief Template.pdf, 15 Des 2026)
+const KELUARAN_MODEL = [[3.33, 10], [5.79, 10], [5.86, 10], [6.80, 10], [9.90, 30], [7.25, 10], [9.10, 10],
+  [9.62, 30], [7.66, 10], [7.52, 10], [10.01, 30], [9.69, 30], [5.25, 10], [4.88, 10]]
+  .map(([persenWarna, kelasWarna], i) => ({ noHalaman: i + 1, persenWarna, kelasWarna }));
+
+async function konfirmasiDengan(analisis, body = pesananValid({ rangkap: 3, berkas: [{ nama: "brief.pdf", ukuran: 5000, jumlahHalaman: 14 }] })) {
+  const r = await api("POST", "/orders", { body, klien: KLIEN_A });
+  for (const u of r.body.upload) storage.unggah(u.path);
+  return konfirmasiUpload(repo, storage, r.body.code, KLIEN_A, { analisis });
+}
+
+test("harga dihitung dari kelas yang dikirim model, apa adanya", async () => {
+  const o = await konfirmasiDengan(() => KELUARAN_MODEL);
+  assert.equal(o.statusAnalisis, "siap");
+  // model: 10 hal kelas 10 + 4 hal kelas 30 -> (5000 + 2400) x 3 = 22.200 -> Rp23.000
+  // (bila kelas dihitung dari konfigurasi: 13 + 1 -> 21.300 -> Rp22.000; backend TIDAK melakukan ini)
+  assert.equal(o.harga.estimasi, 23000);
+  assert.deepEqual(o.ringkasanHalaman, { bw: 0, warna: { 10: 10, 30: 4 } });
+  const h5 = o.berkas[0].halaman[4];
+  assert.deepEqual(h5, { no: 5, persenWarna: 9.9, kelasWarna: 30 }, "persen dan kelas dari model tersimpan");
+});
+
+test("keluaran model yang tidak valid membuat analisis gagal, bukan harga yang salah", async () => {
+  const salah = [
+    [{ noHalaman: 1, persenWarna: 25, kelasWarna: 20 }],          // kelas tidak dikenal
+    [{ noHalaman: 1, persenWarna: 120, kelasWarna: 100 }],        // persen di luar 0-100
+    [{ noHalaman: 1, persenWarna: 25 }],                          // kelas tidak dikirim
+    [{ noHalaman: 0, persenWarna: 5, kelasWarna: 10 }],           // nomor halaman salah
+  ];
+  for (const hasil of salah) {
+    const o = await konfirmasiDengan(() => hasil);
+    assert.equal(o.statusAnalisis, "gagal", JSON.stringify(hasil));
+    assert.equal(o.harga, null);
+  }
+});
+
+test("format kontrak API (no, persenWarna, kelasWarna) juga diterima", async () => {
+  const o = await konfirmasiDengan(() => [{ no: 1, persenWarna: 0, kelasWarna: 0 }, { no: 2, persenWarna: 52.5, kelasWarna: 70 }],
+    pesananValid({ rangkap: 1, berkas: [{ nama: "a.pdf", ukuran: 100, jumlahHalaman: 2 }] }));
+  assert.equal(o.statusAnalisis, "siap");
+  assert.equal(o.harga.estimasi, 2000); // 333,33 + 700 = 1.033,33 -> Rp2.000
+});

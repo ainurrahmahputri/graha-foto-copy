@@ -4,7 +4,7 @@
 */
 import { tarif as tarifBawaan } from "../config/tarif.js";
 import { BATAS } from "../config/batas.js";
-import { hitungHarga, kelasDariPersen, ringkasHalaman } from "./harga.js";
+import { hitungHarga } from "./harga.js";
 import { analisisTiruan } from "./analisis.js";
 import { buatKode, POLA_KODE } from "../utils/kode.js";
 import { TidakDitemukanError, ValidasiError } from "../utils/errors.js";
@@ -62,6 +62,24 @@ export function keJson(o, { admin = false, detail = false } = {}) {
 }
 
 /**
+ * Memeriksa satu hasil halaman dari model AI. Kelas tarif DITENTUKAN MODEL; backend hanya
+ * memastikan nilainya valid, lalu memakainya apa adanya untuk menghitung harga.
+ */
+export function bacaHasilHalaman(x, tarif = tarifBawaan) {
+  const kelasValid = [0, ...tarif.kelas_warna];
+  const noHalaman = x?.noHalaman ?? x?.no;
+  if (!Number.isInteger(noHalaman) || noHalaman < 1) throw new Error(`Hasil model: nomor halaman tidak valid (${noHalaman}).`);
+  const persenWarna = x.persenWarna;
+  if (typeof persenWarna !== "number" || !Number.isFinite(persenWarna) || persenWarna < 0 || persenWarna > 100) {
+    throw new Error(`Hasil model: persenWarna halaman ${noHalaman} harus angka 0-100.`);
+  }
+  if (!kelasValid.includes(x.kelasWarna)) {
+    throw new Error(`Hasil model: kelasWarna halaman ${noHalaman} harus salah satu dari ${kelasValid.join(", ")}.`);
+  }
+  return { noHalaman, persenWarna: bulat2(persenWarna), kelasWarna: x.kelasWarna };
+}
+
+/**
  * Menganalisis semua berkas pesanan, menyimpan hasil per halaman, lalu menghitung harga.
  * Bila analisis gagal, pesanan tetap tersimpan dengan status_analisis "gagal".
  */
@@ -69,16 +87,18 @@ export async function jalankanAnalisis(repo, order, files, { tarif = tarifBawaan
   await repo.updateOrder(order.id, { status_analisis: "dihitung", pesan_analisis: null });
   try {
     const halaman = [];
-    const persen = [];
+    const halamanWarna = {};
+    let halamanBw = 0;
     for (const f of files) {
       const hasil = await analisis({ storagePath: f.storage_path, jumlahHalaman: f.jumlah_halaman });
-      for (const h of hasil) {
-        halaman.push({ file_id: f.id, no_halaman: h.noHalaman, persen_warna: h.persenWarna, kelas_warna: kelasDariPersen(h.persenWarna) });
-        persen.push(h.persenWarna);
+      for (const x of hasil) {
+        const { noHalaman, persenWarna, kelasWarna } = bacaHasilHalaman(x, tarif);
+        halaman.push({ file_id: f.id, no_halaman: noHalaman, persen_warna: persenWarna, kelas_warna: kelasWarna });
+        if (kelasWarna === 0) halamanBw++;
+        else halamanWarna[kelasWarna] = (halamanWarna[kelasWarna] ?? 0) + 1;
       }
     }
     await repo.insertPages(halaman);
-    const { halamanBw, halamanWarna } = ringkasHalaman(persen);
     const h = hitungHarga({ jenisKertas: order.jenis_kertas, halamanBw, halamanWarna, rangkap: order.rangkap, laminating: order.laminating }, tarif);
     return await repo.updateOrder(order.id, {
       status_analisis: "siap",

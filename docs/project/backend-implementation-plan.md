@@ -78,6 +78,7 @@ Tidak ada commit tanpa izin pemilik repo.
 - Belum: pembersihan otomatis pesanan yang tidak pernah diunggah dan berkas lama (kapasitas Supabase), dijadwalkan bersama Tahap 7
 
 ## Tahap 7. Analisis di latar belakang + polling
+- Keputusan tim (15 Des 2026): **model AI menentukan persen warna dan kelas tarif** per halaman; backend memakai kelas dari model apa adanya untuk harga (hanya memvalidasi 0/10/30/70/100). Kontrak: `docs/api/kontrak-layanan-analisis.md`. Sudah diterapkan di `jalankanAnalisis` (`bacaHasilHalaman`), 59 tes lolos
 - Setelah upload dikonfirmasi: status `dihitung`, Express meminta layanan Python menganalisis (Python mengunduh berkas dari Storage)
 - Hasil per halaman disimpan ke `order_pages`, lalu harga dihitung dan status menjadi `siap`
 - Gagal atau timeout: status `gagal` dengan pesan yang jelas
