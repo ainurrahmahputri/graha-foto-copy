@@ -3,64 +3,75 @@ import pymupdf
 import torch
 import torch.nn as nn
 from PIL import Image
-from torchvision import models, transforms
+from torchvision import transforms
 
+IMG_SIZE = 384
 KELAS_LIST = [0, 10, 30, 70, 100]
 IDX_TO_KELAS = {i: k for i, k in enumerate(KELAS_LIST)}
 
 
-class DualHeadColorNet(nn.Module):
-    def __init__(self, num_classes: int = 5):
+class CustomDualHeadCNN(nn.Module):
+    def __init__(
+        self,
+        num_classes: int = 5,
+        channels: tuple = (32, 64, 128, 256, 512),
+        dropout: float = 0.2,
+    ):
         super().__init__()
-        # weights=None agar server tidak mengunduh bobot ImageNet dari internet saat startup
-        self.backbone = models.convnext_tiny(weights=None)
-        in_features = self.backbone.classifier[2].in_features
-        self.backbone.classifier[2] = nn.Identity()
+        blocks = []
+        in_ch = 3
+        for out_ch in channels:
+            blocks.extend([
+                nn.Conv2d(in_ch, out_ch, kernel_size=3, stride=1, padding=1, bias=False),
+                nn.BatchNorm2d(out_ch),
+                nn.GELU(),
+                nn.MaxPool2d(kernel_size=2, stride=2),
+            ])
+            in_ch = out_ch
 
+        self.features = nn.Sequential(*blocks)
+        self.pool = nn.Sequential(
+            nn.AdaptiveAvgPool2d(1),
+            nn.Flatten(),
+        )
         self.reg_head = nn.Sequential(
-            nn.Dropout(0.2),
-            nn.Linear(in_features, 128),
+            nn.Dropout(dropout),
+            nn.Linear(in_ch, 128),
             nn.GELU(),
             nn.Linear(128, 1),
             nn.Sigmoid(),
         )
         self.cls_head = nn.Sequential(
-            nn.Dropout(0.2),
-            nn.Linear(in_features, 128),
+            nn.Dropout(dropout),
+            nn.Linear(in_ch, 128),
             nn.GELU(),
             nn.Linear(128, num_classes),
         )
 
     def forward(self, x):
-        feat = self.backbone(x)
+        feat = self.pool(self.features(x))
         pct = self.reg_head(feat).squeeze(-1)
         logits = self.cls_head(feat)
         return pct, logits
 
 
 class ColorTariffDetector:
-    def __init__(self, weights_path: str, tarif_per_kelas: dict[int, int] | None = None):
+    def __init__(self, weights_path: str):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.model = DualHeadColorNet(num_classes=len(KELAS_LIST)).to(self.device)
+        self.model = CustomDualHeadCNN(
+            num_classes=len(KELAS_LIST),
+            channels=(32, 64, 128, 256, 512),
+            dropout=0.2,
+        ).to(self.device)
 
         state_dict = torch.load(weights_path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state_dict)
         self.model.eval()
 
         self.transform = transforms.Compose([
-            transforms.Resize((384, 384), interpolation=transforms.InterpolationMode.BILINEAR),
+            transforms.Resize((IMG_SIZE, IMG_SIZE), interpolation=transforms.InterpolationMode.BILINEAR),
             transforms.ToTensor(),
-            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
         ])
-
-        # Sesuaikan nominal tarif cetak per halaman sesuai kebutuhan
-        self.tarif_per_kelas = tarif_per_kelas or {
-            0: 500,
-            10: 1000,
-            30: 1500,
-            70: 2000,
-            100: 2500,
-        }
 
     def predict_pil(self, img: Image.Image) -> dict:
         tensor = self.transform(img.convert("RGB")).unsqueeze(0).to(self.device)
@@ -76,7 +87,6 @@ class ColorTariffDetector:
             "persen_warna": pct,
             "kelas_tarif": kelas,
             "confidence": confidence,
-            "harga": self.tarif_per_kelas.get(kelas, 0),
         }
 
     def predict_image_bytes(self, image_bytes: bytes) -> dict:
@@ -85,14 +95,12 @@ class ColorTariffDetector:
         hasil["halaman"] = 1
         return {
             "total_halaman": 1,
-            "total_harga": hasil["harga"],
             "rincian": [hasil],
         }
 
     def predict_pdf_bytes(self, pdf_bytes: bytes, dpi: int = 72) -> dict:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         rincian = []
-        total_harga = 0
 
         try:
             for idx, page in enumerate(doc):
@@ -101,13 +109,11 @@ class ColorTariffDetector:
                 hasil = self.predict_pil(pil_img)
                 hasil["halaman"] = idx + 1
                 rincian.append(hasil)
-                total_harga += hasil["harga"]
         finally:
             total_halaman = len(doc)
             doc.close()
 
         return {
             "total_halaman": total_halaman,
-            "total_harga": total_harga,
             "rincian": rincian,
         }
