@@ -52,12 +52,17 @@ Tidak ada commit tanpa izin pemilik repo.
 - Diuji di PostgreSQL 16 dengan role tiruan Supabase: idempoten, 10 jenis data tidak valid ditolak, alur status, RLS, penghapusan bertingkat. Tes backend: 23 lolos
 - Yang dilakukan pemilik akun: buat project Supabase, jalankan kedua file SQL, isi `.env`
 
-## Tahap 5. Endpoint pesanan dasar
-- `POST /api/orders` (buat pesanan + metadata berkas), `GET /api/orders/mine`, `GET /api/orders/:code`
-- Admin: `GET /api/orders`, `PATCH /api/orders/:code` (ubah status)
-- Validasi `X-Client-Id` berformat UUID
-- Server selalu menghitung ulang harga, tidak percaya angka dari browser
-- Hasil analisis warna memakai data tiruan (`src/services/analisis.js`) sampai layanan AI siap (pencegahan R4)
+## Tahap 5. Endpoint pesanan dasar (selesai)
+- Pelanggan (`X-Client-Id` UUID): `POST /api/orders`, `GET /api/orders/mine`, `GET /api/orders/:code` (hanya pesanan sendiri; milik orang lain = 404)
+- Admin: `GET /api/orders` (filter status, paginasi), `PATCH /api/orders/:code` (status, catatan admin, harga final), dan detail pesanan siapa pun
+- Penjaga admin SEMENTARA: `Authorization: Bearer <ADMIN_API_KEY>` (min. 16 karakter, perbandingan waktu-konstan), diganti JWT di Tahap 8
+- Kode pesanan `GM-YYMMDD-XXXX` (tanggal WIB, tanpa huruf I/O/0/1), dicoba ulang otomatis bila bentrok
+- Validasi input dengan pesan berbahasa Indonesia; batas di `src/config/batas.js` (20 berkas, 10 MB, 300 halaman, rangkap 1-100)
+- Harga selalu dihitung server dari hasil analisis per halaman; analisis TIRUAN (`src/services/analisis.js`) sampai layanan Python siap
+- Bila menyimpan berkas gagal, pesanan dihapus lagi; bila analisis gagal, pesanan tetap ada dengan `statusAnalisis: "gagal"`
+- Struktur: `routes` -> `controllers` -> `services/pesanan.js` (logika) -> `repositories/supabase.js` (kueri)
+- Dokumentasi untuk frontend: `docs/api/endpoint-backend.md`
+- Tes: 42 lolos (alur HTTP lengkap dengan repo tiruan di memori + susunan kueri Supabase dengan klien tiruan). Uji ke Supabase sungguhan menunggu project Supabase tersambung
 
 ## Tahap 6. Upload berkas lewat signed URL
 1. `POST /api/orders/:code/files` -> Express mencatat metadata, status `menunggu_upload`, membalas signed upload URL per berkas dengan nama dari server

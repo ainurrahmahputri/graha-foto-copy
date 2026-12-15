@@ -113,6 +113,12 @@ alter table public.order_files enable row level security;
 alter table public.order_pages enable row level security;
 -- Sengaja tanpa policy: hanya service role (backend) yang bisa mengakses.
 
+-- Hak akses eksplisit (dibutuhkan bila "Grant API access to new tables automatically"
+-- tidak dicentang saat membuat project). Hanya service_role (backend) yang diberi akses.
+revoke all on public.orders, public.order_files, public.order_pages from anon, authenticated;
+grant select, insert, update, delete on public.orders, public.order_files, public.order_pages to service_role;
+grant usage, select on sequence public.order_pages_id_seq to service_role;
+
 comment on table public.orders      is 'Pesanan cetak. Diakses hanya oleh backend Express (service role).';
 comment on table public.order_files is 'Berkas PDF per pesanan; file asli ada di Storage bucket order-files.';
 comment on table public.order_pages is 'Hasil analisis warna per halaman, agar admin bisa melihat halaman yang berwarna.';
