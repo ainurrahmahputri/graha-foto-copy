@@ -13,7 +13,7 @@ app.add_middleware(
 )
 
 # Muat model sekali saat server start (gunakan bobot CustomDualHeadCNN terbaik)
-detector = ColorTariffDetector(weights_path="models/best_custom_5block.pth")
+detector = ColorTariffDetector(weights_path="models/best_custom_5block_tuned.pth")
 
 
 @app.get("/")
