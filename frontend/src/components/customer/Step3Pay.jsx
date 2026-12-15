@@ -19,8 +19,16 @@ export default function Step3() {
   const [scan, setScan] = useState(null);
   const dropCard = useRef(null), img = useRef(null), resBox = useRef(null);
   const o = order;
-  const paid = o.status !== "draft" && !result && !checking; // dianggap "sudah" hanya kalau bukan baru dikirim sekarang
+  const calcing = o.status === "menghitung";
+  const paid = o.status !== "draft" && !calcing && !result && !checking; // dianggap "sudah" hanya kalau bukan baru dikirim sekarang
   const preview = useMemo(() => (proof ? URL.createObjectURL(proof) : null), [proof]);
+
+  /* selama harga dihitung, cek lebih sering supaya halaman cepat lanjut */
+  useEffect(() => {
+    if (!calcing) return;
+    const t = setInterval(refreshMine, 2000);
+    return () => clearInterval(t);
+  }, [calcing, refreshMine]);
 
   /* konfeti + getar sekali saat bukti diterima */
   useEffect(() => { if (result && !result.bad && resBox.current) { burst(resBox.current); hap([14, 40, 20]); } }, [result]);
@@ -56,15 +64,29 @@ export default function Step3() {
   };
 
   useBar({
-    label: "Total", amount: o.total, back: true, busy: checking,
-    text: paid ? "Lacak pesanan" : checking ? "Memeriksa…" : "Periksa bukti bayar",
-    disabled: !paid && (!proof || checking || (result && !result.bad)),
+    label: calcing ? "Harga" : "Total", amount: o.total || 0, back: true, busy: checking || calcing,
+    text: calcing ? "Menghitung harga…" : paid ? "Lacak pesanan" : checking ? "Memeriksa…" : "Periksa bukti bayar",
+    disabled: calcing || (!paid && (!proof || checking || (result && !result.bad))),
     onNext: () => (paid ? goTab(4) : submit()),
     onBack: () => goTab(2),
     onDisabled: () => !proof && nudge(dropCard.current, "Upload bukti bayar dulu", false, toast),
   });
 
   const accounts = payMethod === "qris" ? null : cfg.pay[payMethod];
+  if (calcing) return (
+    <>
+      <PageTitle step="Langkah 3 · Bayar" a="Sebentar" b="ya" art="bag" />
+      <div className="sumc">
+        <small>Kode <span className="code" style={{ background: "rgba(255,255,255,.12)", color: "#fff" }}>{o.code}</span></small>
+        <div className="amt mb-1.5">Menghitung…</div>
+        <small>Berkasmu lagi dianalisis untuk menentukan harga resmi.</small>
+      </div>
+      <div className="card">
+        <h3>Harga lagi dihitung</h3>
+        <p className="sub">Biasanya sekitar 10 detik. Halaman ini otomatis lanjut begitu harganya siap.</p>
+      </div>
+    </>
+  );
   return (
     <>
       <PageTitle step="Langkah 3 · Bayar" a="Saatnya" b="bayar" art="bag" />

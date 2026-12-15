@@ -3,3 +3,6 @@ dist
 .env
 .env.local
 .DS_Store
+
+# Dataset dan arsip besar (jangan di-commit; GitHub menolak file > 100 MB)
+*.zip

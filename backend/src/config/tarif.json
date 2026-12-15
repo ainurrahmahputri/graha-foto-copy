@@ -1,0 +1,60 @@
+{
+  "versi": "v0-simulasi",
+  "satuan": "rupiah per lembar hasil cetak",
+  "kelas_warna": [
+    10,
+    30,
+    70,
+    100
+  ],
+  "tarif": {
+    "A4": {
+      "bw_harga": 1000,
+      "bw_per_lembar": 3,
+      "warna": {
+        "10": 500,
+        "30": 600,
+        "70": 700,
+        "100": 1000
+      }
+    },
+    "Legal": {
+      "bw_harga": 1000,
+      "bw_per_lembar": 3,
+      "warna": {
+        "10": 500,
+        "30": 600,
+        "70": 700,
+        "100": 1000
+      }
+    },
+    "Kertas Sertif": {
+      "bw_harga": 3000,
+      "bw_per_lembar": 1,
+      "warna": {
+        "10": 3000,
+        "30": 3000,
+        "70": 3000,
+        "100": 3000
+      }
+    }
+  },
+  "tarif_simulasi": [
+    "Legal"
+  ],
+  "laminating_per_lembar": 5000,
+  "pembulatan": {
+    "kelipatan": 1000,
+    "arah": "ke atas",
+    "minimum": 1000
+  },
+  "aturan": [
+    "total_lembar = halaman x rangkap",
+    "harga_bw = hal_bw x bw_harga / bw_per_lembar",
+    "harga_warna = jumlah halaman tiap kelas x tarif kelas tsb",
+    "harga_pesanan = (harga_bw + harga_warna) x rangkap + laminating x total_lembar",
+    "pembulatan dilakukan sekali di total akhir, ke atas, kelipatan 1000, minimum 1000",
+    "setengah_halaman, klip, dan metode bayar tidak mengubah harga",
+    "gunakan toleransi kecil (mis. 1e-6) sebelum ceil agar 3000.0000001 tidak jadi 4000"
+  ]
+}

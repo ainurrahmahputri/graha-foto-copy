@@ -1,0 +1,91 @@
+/*
+  Repo tiruan di memori dengan perilaku yang sama seperti repo Supabase,
+  termasuk aturan penting dari schema.sql (kode unik, harga setelah analisis, selesai_at).
+*/
+import { randomUUID } from "node:crypto";
+
+export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jedaMs = 0 } = {}) {
+  const orders = [], files = [], pages = [];
+  let bentrok = bentrokKode;
+  let jam = Date.parse("2026-12-15T02:00:00Z");
+  const waktu = () => new Date((jam += 1000)).toISOString();
+  const dupErr = () => Object.assign(new Error("duplicate key"), { code: "23505" });
+  const cekAturan = (o) => {
+    if (o.harga_estimasi != null && o.status_analisis !== "siap") throw new Error("harga_setelah_analisis");
+    if ((o.status === "selesai") !== (o.selesai_at != null)) throw new Error("selesai_konsisten");
+  };
+  const gabung = (o, denganHalaman) => ({
+    ...structuredClone(o),
+    order_files: files.filter((f) => f.order_id === o.id).map((f) => ({
+      ...structuredClone(f),
+      ...(denganHalaman ? { order_pages: pages.filter((p) => p.file_id === f.id).map((p) => structuredClone(p)) } : {}),
+    })),
+  });
+
+  const repo = {
+    _data: { orders, files, pages },
+    async insertOrder(row) {
+      if (bentrok > 0) { bentrok--; throw dupErr(); }
+      if (orders.some((o) => o.code === row.code)) throw dupErr();
+      const t = waktu();
+      const o = { id: randomUUID(), user_id: null, status: "belum_selesai", status_analisis: "menunggu_upload", pesan_analisis: null,
+        harga_estimasi: null, harga_mentah: null, rincian_harga: null, versi_tarif: null, harga_final: null, catatan_admin: null,
+        created_at: t, updated_at: t, selesai_at: null, ...row };
+      cekAturan(o);
+      orders.push(o);
+      return structuredClone(o);
+    },
+    async insertFiles(rows) {
+      if (gagalInsertFiles) throw new Error("gagal menyimpan berkas");
+      const baru = rows.map((r) => ({ id: randomUUID(), upload_selesai: false, ...r }));
+      files.push(...baru);
+      return structuredClone(baru);
+    },
+    async insertPages(rows) {
+      for (const r of rows) {
+        if (pages.some((p) => p.file_id === r.file_id && p.no_halaman === r.no_halaman)) throw dupErr();
+        pages.push({ ...r });
+      }
+    },
+    async updateOrder(id, patch) {
+      const o = orders.find((x) => x.id === id);
+      const baru = { ...o, ...patch, updated_at: waktu() };
+      cekAturan(baru);
+      Object.assign(o, baru);
+      return structuredClone(o);
+    },
+    async updateFile(id, patch) {
+      const f = files.find((x) => x.id === id);
+      Object.assign(f, patch);
+      return structuredClone(f);
+    },
+    async ubahStatusAnalisisJika(id, dari, ke) {
+      const o = orders.find((x) => x.id === id);
+      if (!o || o.status_analisis !== dari) return null;
+      Object.assign(o, { status_analisis: ke, pesan_analisis: null, updated_at: waktu() });
+      return structuredClone(o);
+    },
+    async deleteOrder(id) {
+      const i = orders.findIndex((o) => o.id === id);
+      if (i >= 0) orders.splice(i, 1);
+      for (let j = files.length - 1; j >= 0; j--) if (files[j].order_id === id) files.splice(j, 1);
+    },
+    async getByCode(code) {
+      const o = orders.find((x) => x.code === code);
+      return o ? gabung(o, true) : null;
+    },
+    async listByClient(clientId, limit) {
+      return orders.filter((o) => o.client_id === clientId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map((o) => gabung(o, false));
+    },
+    async list({ status, limit, offset }) {
+      const semua = orders.filter((o) => !status || o.status === status).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { data: semua.slice(offset, offset + limit).map((o) => gabung(o, false)), total: semua.length };
+    },
+  };
+  if (jedaMs) {
+    for (const [k, f] of Object.entries(repo)) {
+      if (typeof f === "function") repo[k] = async (...a) => { await new Promise((r) => setTimeout(r, jedaMs)); return f(...a); };
+    }
+  }
+  return repo;
+}

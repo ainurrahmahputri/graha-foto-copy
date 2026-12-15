@@ -1,0 +1,69 @@
+/*
+  Akses data pesanan ke Supabase (PostgREST). Semua kueri tabel ada di file ini,
+  sehingga logika di src/services tidak bergantung pada Supabase.
+*/
+import { getSupabase } from "../config/supabase.js";
+
+const KOLOM_BERKAS = "id, idx, nama_asli, storage_path, ukuran_bytes, jumlah_halaman, upload_selesai";
+
+export class RepoError extends Error {
+  constructor(error) {
+    super(`Supabase: ${error.message}`);
+    this.name = "RepoError";
+    this.code = error.code; // mis. 23505 = data duplikat
+    this.status = 500;      // detail disembunyikan dari pengguna oleh middleware/error.js
+  }
+}
+
+function cek({ data, error }) {
+  if (error) throw new RepoError(error);
+  return data;
+}
+
+export function buatRepoSupabase(db = getSupabase()) {
+  return {
+    async insertOrder(row) {
+      return cek(await db.from("orders").insert(row).select().single());
+    },
+    async insertFiles(rows) {
+      return cek(await db.from("order_files").insert(rows).select(KOLOM_BERKAS));
+    },
+    async insertPages(rows) {
+      if (!rows.length) return;
+      cek(await db.from("order_pages").insert(rows));
+    },
+    async updateOrder(id, patch) {
+      return cek(await db.from("orders").update(patch).eq("id", id).select().single());
+    },
+    async updateFile(id, patch) {
+      return cek(await db.from("order_files").update(patch).eq("id", id).select(KOLOM_BERKAS).single());
+    },
+    /** Mengubah status analisis hanya bila status saat ini = dari. Null bila sudah diubah proses lain. */
+    async ubahStatusAnalisisJika(id, dari, ke) {
+      return cek(await db.from("orders").update({ status_analisis: ke, pesan_analisis: null })
+        .eq("id", id).eq("status_analisis", dari).select().maybeSingle());
+    },
+    async deleteOrder(id) {
+      cek(await db.from("orders").delete().eq("id", id));
+    },
+    async getByCode(code) {
+      return cek(await db.from("orders")
+        .select(`*, order_files(${KOLOM_BERKAS}, order_pages(no_halaman, persen_warna, kelas_warna))`)
+        .eq("code", code)
+        .maybeSingle());
+    },
+    async listByClient(clientId, limit) {
+      return cek(await db.from("orders")
+        .select(`*, order_files(${KOLOM_BERKAS})`)
+        .eq("client_id", clientId)
+        .order("created_at", { ascending: false })
+        .limit(limit));
+    },
+    async list({ status, limit, offset }) {
+      let q = db.from("orders").select(`*, order_files(${KOLOM_BERKAS})`, { count: "exact" });
+      if (status) q = q.eq("status", status);
+      const { data, error, count } = await q.order("created_at", { ascending: false }).range(offset, offset + limit - 1);
+      return { data: cek({ data, error }), total: count ?? data.length };
+    },
+  };
+}

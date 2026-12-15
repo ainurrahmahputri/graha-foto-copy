@@ -10,8 +10,9 @@ export function errorHandler(err, _req, res, _next) {
     return res.status(400).json({ message: "Format JSON tidak valid." });
   }
   const status = err.status || 500;
-  if (status >= 500) console.error(err);
+  if (status >= 500 && !err.expose) console.error(err);
   res.status(status).json({
-    message: status >= 500 ? "Terjadi kesalahan di server." : err.message,
+    // Pesan error 5xx disembunyikan, kecuali error yang memang aman ditampilkan (expose = true).
+    message: status >= 500 && !err.expose ? "Terjadi kesalahan di server." : err.message,
   });
 }
