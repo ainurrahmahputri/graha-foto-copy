@@ -18,11 +18,14 @@ Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }
 | GET | `/health` | publik | Server hidup |
 | GET | `/health/db` | publik | Koneksi Supabase (503 bila belum siap) |
 | GET | `/tarif` | publik | Daftar tarif dan batas kelas warna |
-| POST | `/orders` | pelanggan | Buat pesanan |
+| POST | `/orders` | pelanggan | Buat pesanan, terima signed upload URL per berkas |
+| POST | `/orders/:code/upload-url` | pemilik | Signed upload URL baru (bila yang lama kedaluwarsa) |
+| POST | `/orders/:code/upload-selesai` | pemilik | Konfirmasi upload; backend mengecek Storage lalu menganalisis |
 | GET | `/orders/mine` | pelanggan | Pesanan milik `X-Client-Id`, terbaru dulu (maks. 50) |
 | GET | `/orders/:code` | pemilik / admin | Detail pesanan + hasil analisis per halaman |
 | GET | `/orders` | admin | Semua pesanan, `?status=belum_selesai\|selesai&limit=50&offset=0` |
 | PATCH | `/orders/:code` | admin | Ubah `status`, `catatanAdmin`, `hargaFinal` |
+| GET | `/orders/:code/berkas/:idx` | admin | Signed URL unduhan PDF (berlaku 5 menit) |
 
 ## POST /orders
 
@@ -40,9 +43,44 @@ Body:
 ```
 - `jenisKertas`: salah satu kunci di `GET /tarif` (`A4`, `Legal`, `Kertas Sertif`).
 - `berkas`: 1–20 file PDF, maks. 10 MB per file, 1–300 halaman.
-- Respons `201` berisi pesanan (format di bawah). Status `400` untuk input salah, `413` untuk file terlalu besar.
+- Respons `201`: pesanan (format di bawah) dengan `statusAnalisis: "menunggu_upload"`, ditambah:
+  ```json
+  {
+    "upload": [{ "idx": 0, "nama": "bab1.pdf", "path": "orders/GM-261215-K7QX/0.pdf", "token": "...", "signedUrl": "https://..." }],
+    "uploadBerlakuMenit": 120
+  }
+  ```
+- Status `400` untuk input salah, `413` untuk file terlalu besar.
 
-> Tahap 5: analisis warna masih **tiruan** dan langsung selesai saat pesanan dibuat. Mulai Tahap 6–7, pesanan dibuat dengan `statusAnalisis: "menunggu_upload"`, frontend mengunggah PDF lewat signed URL, lalu memantau status dengan polling.
+## Alur upload (Tahap 6)
+
+1. `POST /orders` dengan metadata berkas, simpan `code` dan daftar `upload`.
+2. Unggah tiap file **langsung ke Supabase Storage** memakai `path` dan `token`:
+   ```js
+   import { createClient } from "@supabase/supabase-js";
+   // Di frontend pakai PUBLISHABLE/ANON key (aman di browser), JANGAN service role key.
+   const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+
+   for (const u of pesanan.upload) {
+     const file = berkasDipilih[u.idx]; // objek File dari <input type="file">
+     const { error } = await supabase.storage.from("order-files").uploadToSignedUrl(u.path, u.token, file, { contentType: "application/pdf" });
+     if (error) throw error;
+   }
+   ```
+   Anon key tidak bisa membaca tabel atau bucket (RLS + bucket privat); token hanya mengizinkan unggah ke path itu.
+3. `POST /orders/:code/upload-selesai`. Backend memastikan semua file ada di Storage (PDF, maks. 10 MB), lalu menjalankan analisis. Respons: pesanan dengan `statusAnalisis` `siap` (atau `gagal`).
+   - Bila ada file yang belum terunggah: `400` dengan daftar nama file yang kurang.
+   - Aman dipanggil ulang: bila sudah dikonfirmasi, cukup mengembalikan data pesanan.
+4. URL upload berlaku 2 jam. Bila kedaluwarsa sebelum konfirmasi, minta yang baru: `POST /orders/:code/upload-url` (`409` bila sudah dikonfirmasi).
+
+> Analisis warna masih **tiruan** dan berjalan langsung saat konfirmasi. Di Tahap 7 analisis dipindah ke layanan Python di latar belakang: respons konfirmasi berisi `statusAnalisis: "dihitung"`, lalu frontend memantau `GET /orders/:code` (polling) sampai `siap` atau `gagal`.
+
+## GET /orders/:code/berkas/:idx (admin)
+
+```json
+{ "idx": 0, "nama": "bab1.pdf", "url": "https://...", "berlakuDetik": 300 }
+```
+Buka `url` untuk mengunduh PDF dengan nama aslinya. `409` bila berkas belum diunggah pelanggan.
 
 ## Format pesanan
 

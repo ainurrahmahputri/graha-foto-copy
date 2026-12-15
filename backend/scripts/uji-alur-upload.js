@@ -1,0 +1,90 @@
+/*
+  Uji alur upload ke Supabase sungguhan (Tahap 6).
+  Prasyarat: backend/.env terisi dan server berjalan (npm run dev) di terminal lain.
+  Jalankan:  npm run uji:upload            (data uji dibiarkan, bisa dilihat di Supabase)
+             npm run uji:upload -- --hapus  (data uji dihapus lagi setelah selesai)
+
+  Skrip ini meniru frontend: membuat pesanan, mengunggah PDF lewat signed URL,
+  mengonfirmasi upload, lalu (bila ADMIN_API_KEY ada) mengunduh ulang sebagai admin.
+*/
+import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+
+const BASE = `http://localhost:${process.env.PORT || 3000}/api`;
+const BUCKET = process.env.SUPABASE_BUCKET || "order-files";
+const HAPUS = process.argv.includes("--hapus");
+const klien = randomUUID();
+
+// PDF satu halaman yang valid dan sangat kecil
+const isiPdf = Buffer.from(
+  "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n" +
+  "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+
+const langkah = (n, t) => console.log(`\n[${n}] ${t}`);
+async function api(method, path, body, headers = {}) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { "X-Client-Id": klien, ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${json.message ?? JSON.stringify(json)}`);
+  return json;
+}
+
+async function main() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Isi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di backend/.env dulu.");
+  // Frontend memakai publishable/anon key; skrip ini memakai key dari .env karena berjalan di laptop sendiri.
+  const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+  langkah(1, "Cek server dan database");
+  console.log("   ", (await api("GET", "/health/db")).database);
+
+  langkah(2, "Buat pesanan (status menunggu_upload + signed upload URL)");
+  const o = await api("POST", "/orders", {
+    nama: "Uji Upload", noWa: "081234567890", jenisKertas: "A4", rangkap: 1, laminating: false,
+    berkas: [{ nama: "uji.pdf", ukuran: isiPdf.length, jumlahHalaman: 1 }],
+  });
+  console.log(`    kode ${o.code}, status ${o.statusAnalisis}, ${o.upload.length} URL upload`);
+
+  langkah(3, "Konfirmasi sebelum upload (harus ditolak)");
+  try { await api("POST", `/orders/${o.code}/upload-selesai`); console.log("    ✗ TIDAK ditolak, ada yang salah"); }
+  catch (e) { console.log("    ✓ ditolak:", e.message.split(": ").slice(1).join(": ")); }
+
+  langkah(4, "Unggah PDF langsung ke Supabase Storage lewat signed URL");
+  for (const u of o.upload) {
+    const { error } = await supabase.storage.from(BUCKET).uploadToSignedUrl(u.path, u.token, new Blob([isiPdf], { type: "application/pdf" }));
+    if (error) throw new Error(`Upload ${u.path} gagal: ${error.message}`);
+    console.log(`    ✓ ${u.path}`);
+  }
+
+  langkah(5, "Konfirmasi upload -> backend mengecek Storage lalu menganalisis");
+  const k = await api("POST", `/orders/${o.code}/upload-selesai`);
+  console.log(`    status ${k.statusAnalisis}, upload selesai: ${k.berkas.every((b) => b.uploadSelesai)}, harga Rp${k.harga?.estimasi}`);
+
+  if (process.env.ADMIN_API_KEY) {
+    langkah(6, "Admin mengunduh berkas lewat signed URL");
+    const d = await api("GET", `/orders/${o.code}/berkas/0`, undefined, { Authorization: `Bearer ${process.env.ADMIN_API_KEY}` });
+    const unduhan = Buffer.from(await (await fetch(d.url)).arrayBuffer());
+    console.log(unduhan.equals(isiPdf) ? `    ✓ isi berkas sama persis (${unduhan.length} byte)` : "    ✗ isi berkas BERBEDA");
+  } else {
+    console.log("\n(lewati langkah 6: ADMIN_API_KEY belum diisi)");
+  }
+
+  if (HAPUS) {
+    langkah(7, "Menghapus data uji");
+    await supabase.storage.from(BUCKET).remove(o.upload.map((u) => u.path));
+    await supabase.from("orders").delete().eq("code", o.code);
+    console.log("    ✓ dihapus");
+  } else {
+    console.log(`\nSelesai. Lihat pesanan ${o.code} di Table Editor dan bucket ${BUCKET} di Storage.`);
+  }
+}
+
+// exitCode (bukan process.exit) agar Node di Windows menutup koneksi dengan rapi.
+main().catch((e) => {
+  console.error("\n✗ GAGAL:", e.message);
+  if (/-> 500/.test(e.message)) console.error("  Lihat pesan error lengkap di terminal yang menjalankan `npm run dev`.");
+  process.exitCode = 1;
+});

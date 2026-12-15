@@ -35,6 +35,14 @@ export function buatRepoSupabase(db = getSupabase()) {
     async updateOrder(id, patch) {
       return cek(await db.from("orders").update(patch).eq("id", id).select().single());
     },
+    async updateFile(id, patch) {
+      return cek(await db.from("order_files").update(patch).eq("id", id).select(KOLOM_BERKAS).single());
+    },
+    /** Mengubah status analisis hanya bila status saat ini = dari. Null bila sudah diubah proses lain. */
+    async ubahStatusAnalisisJika(id, dari, ke) {
+      return cek(await db.from("orders").update({ status_analisis: ke, pesan_analisis: null })
+        .eq("id", id).eq("status_analisis", dari).select().maybeSingle());
+    },
     async deleteOrder(id) {
       cek(await db.from("orders").delete().eq("id", id));
     },

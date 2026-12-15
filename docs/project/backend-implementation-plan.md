@@ -64,12 +64,18 @@ Tidak ada commit tanpa izin pemilik repo.
 - Dokumentasi untuk frontend: `docs/api/endpoint-backend.md`
 - Tes: 42 lolos (alur HTTP lengkap dengan repo tiruan di memori + susunan kueri Supabase dengan klien tiruan). Uji ke Supabase sungguhan menunggu project Supabase tersambung
 
-## Tahap 6. Upload berkas lewat signed URL
-1. `POST /api/orders/:code/files` -> Express mencatat metadata, status `menunggu_upload`, membalas signed upload URL per berkas dengan nama dari server
-2. Frontend mengunggah langsung ke Supabase Storage
-3. `POST /api/orders/:code/files/complete` -> Express mengecek objek ada di Storage (ukuran, tipe PDF), lalu memulai analisis
-- Batas ukuran file dan jumlah halaman disepakati bersama tim (kapasitas Supabase, risiko R9)
-- Berkas dihapus otomatis setelah pesanan selesai atau setelah X hari
+## Tahap 6. Upload berkas lewat signed URL (selesai)
+1. `POST /api/orders`: pesanan dicatat `menunggu_upload`, dibalas signed upload URL per berkas (path `orders/<kode>/<idx>.pdf` ditentukan server, berlaku 2 jam)
+2. Frontend mengunggah langsung ke Supabase Storage dengan `uploadToSignedUrl` (anon/publishable key)
+3. `POST /api/orders/:code/upload-selesai`: backend mengecek semua objek ada di Storage, ukuran 1 byte-10 MB, tipe PDF; ukuran disimpan dari Storage (bukan dari klien); lalu analisis (masih tiruan, sinkron)
+- Kunci status bersyarat (`menunggu_upload` -> `dihitung`) agar konfirmasi ganda/bersamaan hanya menganalisis sekali
+- `POST /api/orders/:code/upload-url`: URL baru bila kedaluwarsa (409 setelah dikonfirmasi)
+- `GET /api/orders/:code/berkas/:idx` (admin): signed URL unduhan 5 menit dengan nama file asli
+- Gagal membuat signed URL: pesanan dihapus lagi
+- `src/repositories/storage.js` untuk semua akses Storage
+- Tes: 56 lolos (termasuk kondisi balapan dengan latensi tiruan; terbukti gagal bila kunci dilepas)
+- Uji ke Supabase sungguhan: `npm run uji:upload` (server harus berjalan)
+- Belum: pembersihan otomatis pesanan yang tidak pernah diunggah dan berkas lama (kapasitas Supabase), dijadwalkan bersama Tahap 7
 
 ## Tahap 7. Analisis di latar belakang + polling
 - Setelah upload dikonfirmasi: status `dihitung`, Express meminta layanan Python menganalisis (Python mengunduh berkas dari Storage)

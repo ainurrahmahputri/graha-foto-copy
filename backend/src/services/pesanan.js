@@ -7,7 +7,7 @@ import { BATAS } from "../config/batas.js";
 import { hitungHarga, kelasDariPersen, ringkasHalaman } from "./harga.js";
 import { analisisTiruan } from "./analisis.js";
 import { buatKode, POLA_KODE } from "../utils/kode.js";
-import { TidakDitemukanError } from "../utils/errors.js";
+import { TidakDitemukanError, ValidasiError } from "../utils/errors.js";
 import { validasiPesananBaru, validasiUbahPesanan, validasiFilterDaftar } from "../utils/validasi.js";
 
 const PERCOBAAN_KODE = 5;
@@ -97,8 +97,8 @@ export async function jalankanAnalisis(repo, order, files, { tarif = tarifBawaan
   }
 }
 
-/** POST /api/orders */
-export async function buatPesanan(repo, clientId, body, { tarif = tarifBawaan, analisis = analisisTiruan, sekarang = () => new Date() } = {}) {
+/** POST /api/orders: mencatat pesanan dan membalas signed upload URL untuk tiap berkas. */
+export async function buatPesanan(repo, storage, clientId, body, { tarif = tarifBawaan, sekarang = () => new Date() } = {}) {
   const data = validasiPesananBaru(body, tarif);
 
   let order;
@@ -122,25 +122,92 @@ export async function buatPesanan(repo, clientId, body, { tarif = tarifBawaan, a
     }
   }
 
-  let files;
+  let upload;
   try {
-    files = await repo.insertFiles(data.berkas.map((b) => ({
+    const files = await repo.insertFiles(data.berkas.map((b) => ({
       order_id: order.id,
       idx: b.idx,
       nama_asli: b.nama,
-      storage_path: `orders/${order.code}/${b.idx}.pdf`, // nama di bucket ditentukan server
+      storage_path: pathBerkas(order.code, b.idx), // nama di bucket ditentukan server
       ukuran_bytes: b.ukuran,
       jumlah_halaman: b.jumlahHalaman,
     })));
+    upload = await urlUploadUntuk(storage, files);
   } catch (err) {
-    await repo.deleteOrder(order.id).catch(() => {}); // jangan tinggalkan pesanan tanpa berkas
+    await repo.deleteOrder(order.id).catch(() => {}); // jangan tinggalkan pesanan setengah jadi
     throw err;
   }
 
-  // Tahap 5: analisis tiruan langsung dijalankan.
-  // Tahap 6-7: dipicu setelah upload ke Storage selesai, berjalan di latar belakang + polling.
-  await jalankanAnalisis(repo, order, files, { tarif, analisis });
-  return detailPesanan(repo, order.code, { clientId });
+  return { ...(await detailPesanan(repo, order.code, { clientId })), upload, uploadBerlakuMenit: 120 };
+}
+
+export const pathBerkas = (code, idx) => `orders/${code}/${idx}.pdf`;
+
+async function urlUploadUntuk(storage, files) {
+  const urut = [...files].sort((a, b) => a.idx - b.idx);
+  return Promise.all(urut.map(async (f) => ({ idx: f.idx, nama: f.nama_asli, ...(await storage.buatUrlUpload(f.storage_path)) })));
+}
+
+async function ambilMilik(repo, code, clientId) {
+  if (!POLA_KODE.test(code)) throw new TidakDitemukanError();
+  const o = await repo.getByCode(code);
+  if (!o || o.client_id !== clientId) throw new TidakDitemukanError();
+  return o;
+}
+
+/** POST /api/orders/:code/upload-url: URL baru untuk berkas yang belum terunggah (mis. URL lama kedaluwarsa). */
+export async function buatUrlUploadUlang(repo, storage, code, clientId) {
+  const o = await ambilMilik(repo, code, clientId);
+  if (o.status_analisis !== "menunggu_upload") {
+    throw new ValidasiError("Berkas pesanan ini sudah dikonfirmasi, tidak bisa diunggah ulang.", 409);
+  }
+  return { upload: await urlUploadUntuk(storage, o.order_files ?? []), uploadBerlakuMenit: 120 };
+}
+
+/**
+ * POST /api/orders/:code/upload-selesai: memastikan semua berkas ada di Storage, lalu memulai analisis.
+ * Aman dipanggil berulang: bila sudah dikonfirmasi, cukup mengembalikan data pesanan.
+ */
+export async function konfirmasiUpload(repo, storage, code, clientId, { tarif = tarifBawaan, analisis = analisisTiruan } = {}) {
+  const o = await ambilMilik(repo, code, clientId);
+  if (o.status_analisis !== "menunggu_upload") return keJson(o, { detail: true });
+
+  const objek = new Map((await storage.daftarObjek(`orders/${o.code}`)).map((x) => [`orders/${o.code}/${x.nama}`, x]));
+  const files = [...(o.order_files ?? [])].sort((a, b) => a.idx - b.idx);
+  const belum = [];
+  const salah = [];
+  for (const f of files) {
+    const x = objek.get(f.storage_path);
+    if (!x) belum.push(f.nama_asli);
+    else if (x.ukuran < 1 || x.ukuran > BATAS.maksUkuranBerkas) salah.push(`${f.nama_asli} (ukuran ${x.ukuran} byte)`);
+    else if (x.mimetype && x.mimetype !== "application/pdf") salah.push(`${f.nama_asli} (tipe ${x.mimetype})`);
+  }
+  if (belum.length) throw new ValidasiError(`Berkas belum terunggah: ${belum.join(", ")}. Unggah dulu, lalu konfirmasi lagi.`);
+  if (salah.length) throw new ValidasiError(`Berkas tidak valid: ${salah.join(", ")}. Hanya PDF maksimal ${BATAS.maksUkuranBerkas / 1024 / 1024} MB.`);
+
+  // Kunci: hanya satu permintaan yang boleh memindahkan status menunggu_upload -> dihitung.
+  const dikunci = await repo.ubahStatusAnalisisJika(o.id, "menunggu_upload", "dihitung");
+  if (!dikunci) return detailPesanan(repo, code, { clientId });
+
+  const segar = [];
+  for (const f of files) {
+    segar.push(await repo.updateFile(f.id, { upload_selesai: true, ukuran_bytes: objek.get(f.storage_path).ukuran }));
+  }
+  // Tahap 6: analisis (masih tiruan) dijalankan langsung. Tahap 7: dipindah ke latar belakang + polling.
+  await jalankanAnalisis(repo, dikunci, segar, { tarif, analisis });
+  return detailPesanan(repo, code, { clientId });
+}
+
+/** GET /api/orders/:code/berkas/:idx (admin): signed URL unduhan, berlaku 5 menit. */
+export async function urlUnduhBerkas(repo, storage, code, idxParam) {
+  const idx = Number(idxParam);
+  if (!POLA_KODE.test(code) || !Number.isInteger(idx) || idx < 0) throw new TidakDitemukanError("Berkas tidak ditemukan.");
+  const o = await repo.getByCode(code);
+  const f = o?.order_files?.find((x) => x.idx === idx);
+  if (!f) throw new TidakDitemukanError("Berkas tidak ditemukan.");
+  if (!f.upload_selesai) throw new ValidasiError("Berkas ini belum diunggah pelanggan.", 409);
+  const detik = 300;
+  return { idx, nama: f.nama_asli, url: await storage.buatUrlUnduh(f.storage_path, detik, f.nama_asli), berlakuDetik: detik };
 }
 
 /** GET /api/orders/:code. Pelanggan hanya bisa melihat pesanannya sendiri. */

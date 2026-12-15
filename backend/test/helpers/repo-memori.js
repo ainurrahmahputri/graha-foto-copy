@@ -4,7 +4,7 @@
 */
 import { randomUUID } from "node:crypto";
 
-export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0 } = {}) {
+export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jedaMs = 0 } = {}) {
   const orders = [], files = [], pages = [];
   let bentrok = bentrokKode;
   let jam = Date.parse("2026-12-15T02:00:00Z");
@@ -22,7 +22,7 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0 } = {
     })),
   });
 
-  return {
+  const repo = {
     _data: { orders, files, pages },
     async insertOrder(row) {
       if (bentrok > 0) { bentrok--; throw dupErr(); }
@@ -54,6 +54,17 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0 } = {
       Object.assign(o, baru);
       return structuredClone(o);
     },
+    async updateFile(id, patch) {
+      const f = files.find((x) => x.id === id);
+      Object.assign(f, patch);
+      return structuredClone(f);
+    },
+    async ubahStatusAnalisisJika(id, dari, ke) {
+      const o = orders.find((x) => x.id === id);
+      if (!o || o.status_analisis !== dari) return null;
+      Object.assign(o, { status_analisis: ke, pesan_analisis: null, updated_at: waktu() });
+      return structuredClone(o);
+    },
     async deleteOrder(id) {
       const i = orders.findIndex((o) => o.id === id);
       if (i >= 0) orders.splice(i, 1);
@@ -71,4 +82,10 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0 } = {
       return { data: semua.slice(offset, offset + limit).map((o) => gabung(o, false)), total: semua.length };
     },
   };
+  if (jedaMs) {
+    for (const [k, f] of Object.entries(repo)) {
+      if (typeof f === "function") repo[k] = async (...a) => { await new Promise((r) => setTimeout(r, jedaMs)); return f(...a); };
+    }
+  }
+  return repo;
 }

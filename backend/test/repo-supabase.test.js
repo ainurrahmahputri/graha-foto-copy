@@ -51,3 +51,14 @@ test("error Supabase diteruskan dengan kode aslinya (untuk retry kode bentrok)",
   const db = klienTiruan({ data: null, error: { code: "23505", message: "duplicate key value" } });
   await assert.rejects(buatRepoSupabase(db).insertOrder({}), (e) => e instanceof RepoError && e.code === "23505" && e.status === 500);
 });
+
+test("updateFile dan ubahStatusAnalisisJika (kunci status bersyarat)", async () => {
+  const db = klienTiruan({ data: null, error: null });
+  const repo = buatRepoSupabase(db);
+  await repo.updateFile("f-1", { upload_selesai: true });
+  assert.deepEqual(db.log.slice(0, 3), [["from", "order_files"], ["update", { upload_selesai: true }], ["eq", "id", "f-1"]]);
+  db.log.length = 0;
+  assert.equal(await repo.ubahStatusAnalisisJika("o-1", "menunggu_upload", "dihitung"), null);
+  assert.deepEqual(db.log, [["from", "orders"], ["update", { status_analisis: "dihitung", pesan_analisis: null }],
+    ["eq", "id", "o-1"], ["eq", "status_analisis", "menunggu_upload"], ["select"], ["maybeSingle"]]);
+});
