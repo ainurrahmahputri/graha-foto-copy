@@ -1,6 +1,6 @@
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from class_detector import ColorTariffDetector
+from app.class_detector import ColorTariffDetector
 
 app = FastAPI(title="API Deteksi Tarif Warna Dokumen", version="1.0")
 
@@ -13,7 +13,8 @@ app.add_middleware(
 )
 
 # Muat model sekali saat server start
-detector = ColorTariffDetector(weights_path="models/best_dualhead_color.pth")
+BASE_DIR = Path(__file__).resolve().parent.parent
+detector = ColorTariffDetector(weights_path=str(BASE_DIR / "models" / "best_dualhead_color.pth"))
 
 
 @app.get("/")
