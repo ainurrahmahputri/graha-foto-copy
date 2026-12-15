@@ -89,21 +89,41 @@ class ColorTariffDetector:
             "rincian": [hasil],
         }
 
-    def predict_pdf_bytes(self, pdf_bytes: bytes, dpi: int = 150) -> dict:
+    def predict_pdf_bytes(self, pdf_bytes: bytes, dpi: int = 72, batch_size: int = 8) -> dict:
         doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
         rincian = []
         total_harga = 0
 
         try:
-            for idx, page in enumerate(doc):
+            total_halaman = len(doc)
+            tensors = []
+            for page in doc:
                 pix = page.get_pixmap(dpi=dpi)
                 pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                hasil = self.predict_pil(pil_img)
-                hasil["halaman"] = idx + 1
-                rincian.append(hasil)
-                total_harga += hasil["harga"]
+                tensors.append(self.transform(pil_img))
+
+            with torch.no_grad():
+                for start in range(0, total_halaman, batch_size):
+                    batch_tensor = torch.stack(tensors[start : start + batch_size]).to(self.device)
+                    pred_pcts, pred_logits = self.model(batch_tensor)
+                    probs = torch.softmax(pred_logits, dim=1)
+
+                    for i in range(batch_tensor.size(0)):
+                        pct = round(float(pred_pcts[i].item() * 100.0), 2)
+                        cls_idx = int(probs[i].argmax().item())
+                        confidence = round(float(probs[i].max().item()), 4)
+                        kelas = IDX_TO_KELAS[cls_idx]
+                        harga = self.tarif_per_kelas.get(kelas, 0)
+
+                        rincian.append({
+                            "halaman": start + i + 1,
+                            "persen_warna": pct,
+                            "kelas_tarif": kelas,
+                            "confidence": confidence,
+                            "harga": harga,
+                        })
+                        total_harga += harga
         finally:
-            total_halaman = len(doc)
             doc.close()
 
         return {
