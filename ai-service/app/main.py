@@ -13,9 +13,7 @@ app.add_middleware(
 )
 
 # Muat model sekali saat server start
-BASE_DIR = Path(__file__).resolve().parent.parent
-detector = ColorTariffDetector(weights_path=str(BASE_DIR / "models" / "best_dualhead_color.pth"))
-
+detector = ColorTariffDetector(weights_path="models/best_dualhead_color.pth")
 
 @app.get("/")
 def health_check():
