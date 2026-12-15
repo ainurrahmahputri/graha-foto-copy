@@ -41,16 +41,16 @@ Tidak ada commit tanpa izin pemilik repo.
 - Tes (`npm test`): 35 kasus uji, 1.131 pesanan sintetis, 30 kombinasi tarif, pembulatan, validasi input, kelas warna. Data uji di `test/fixtures/`
 - Koordinasi: modul harga di project plan adalah tugas Syifaunnisa. Aturan dan kasus ujinya dari Syifaunnisa, kode diintegrasikan di backend
 
-## Tahap 4. Database Supabase
-- `docs/database/schema.sql`:
-  - `orders`: `code` unik, `client_id` (UUID), `user_id` (nullable, untuk login opsional), opsi cetak (jenis kertas, rangkap, laminating, catatan), `status_analisis`, `status`, `harga_estimasi`, `created_at`
-  - `order_files`: `order_code`, `idx`, `nama_asli`, `storage_path` (nama dari server), `ukuran`, `jumlah_halaman`, `upload_selesai`
-  - `order_pages`: `file_id`, `no_halaman`, `persen_warna`, `kelas_warna` (0/10/30/70/100)
-- Status analisis: `menunggu_upload` -> `dihitung` -> `siap` / `gagal`
-- Status pesanan (sesuai project plan): `belum_selesai` / `selesai`
-- `src/config/supabase.js`: klien Supabase dari `.env` (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, hanya di server)
-- Bucket Storage privat `order-files`
-- Pembuatan project Supabase dan pengisian `.env` dilakukan sendiri oleh pemilik akun
+## Tahap 4. Database Supabase (selesai)
+- `docs/database/schema.sql`: tabel `orders`, `order_files`, `order_pages`; tipe `status_pesanan` (`belum_selesai` / `selesai`) dan `status_analisis` (`menunggu_upload` -> `dihitung` -> `siap` / `gagal`); trigger `updated_at`; RLS menyala tanpa policy (hanya service role/backend yang bisa akses)
+- `docs/database/storage.sql`: bucket privat `order-files` (PDF, maks. 10 MB, sementara sampai batas disepakati tim)
+- `docs/database/README.md`: struktur tabel, aturan yang dijaga database, dan langkah setup Supabase
+- Tarif tetap di `tarif.json` (bukan tabel); setiap pesanan menyimpan `versi_tarif`
+- Kolom `harga_final` disiapkan nullable, menunggu keputusan tim soal harga yang dikonfirmasi admin
+- `src/config/supabase.js`: klien Supabase (service role, hanya di server); server tetap jalan tanpa konfigurasi, endpoint database membalas 503 dengan pesan jelas
+- `GET /api/health/db`: cek koneksi dan keberadaan tabel
+- Diuji di PostgreSQL 16 dengan role tiruan Supabase: idempoten, 10 jenis data tidak valid ditolak, alur status, RLS, penghapusan bertingkat. Tes backend: 23 lolos
+- Yang dilakukan pemilik akun: buat project Supabase, jalankan kedua file SQL, isi `.env`
 
 ## Tahap 5. Endpoint pesanan dasar
 - `POST /api/orders` (buat pesanan + metadata berkas), `GET /api/orders/mine`, `GET /api/orders/:code`

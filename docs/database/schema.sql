@@ -1,0 +1,118 @@
+-- =====================================================================
+-- Skema database Graha Media Percetakan (Supabase / PostgreSQL)
+-- Jalankan di Supabase: Dashboard > SQL Editor > tempel seluruh isi file ini > Run.
+-- Aman dijalankan ulang pada database kosong. Untuk mengubah skema yang sudah
+-- berisi data, buat file migrasi baru, jangan menjalankan ulang file ini.
+--
+-- Prinsip:
+-- - Frontend TIDAK mengakses tabel ini secara langsung. Semua akses lewat
+--   backend Express memakai service role key (keputusan mentor, 5 Des 2026).
+-- - Row Level Security (RLS) dinyalakan tanpa policy, sehingga anon key dan
+--   pengguna login tidak bisa membaca atau mengubah apa pun. Service role
+--   melewati RLS.
+-- - Tarif TIDAK disimpan di database: sumbernya backend/src/config/tarif.json
+--   (tercatat di Git). Setiap pesanan menyimpan versi tarif yang dipakai.
+-- =====================================================================
+
+create extension if not exists pgcrypto;  -- gen_random_uuid()
+
+-- ---------- tipe status ----------
+do $$ begin
+  create type public.status_pesanan as enum ('belum_selesai', 'selesai');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  -- menunggu_upload -> dihitung -> siap / gagal
+  create type public.status_analisis as enum ('menunggu_upload', 'dihitung', 'siap', 'gagal');
+exception when duplicate_object then null; end $$;
+
+-- ---------- pesanan ----------
+create table if not exists public.orders (
+  id               uuid primary key default gen_random_uuid(),
+  code             text not null unique
+                   check (code ~ '^GM-[0-9]{6}-[A-Z0-9]{4}$'),           -- mis. GM-261215-K7QX
+  client_id        uuid not null,                                          -- ID klien (UUID) dari browser pelanggan
+  user_id          uuid,                                                   -- diisi bila pelanggan login (opsional, Tahap 8)
+
+  nama_pelanggan   text not null check (char_length(btrim(nama_pelanggan)) between 1 and 100),
+  no_wa            text not null check (no_wa ~ '^\+?[0-9]{8,15}$'),
+  jenis_kertas     text not null check (char_length(jenis_kertas) between 1 and 50), -- divalidasi backend terhadap tarif.json
+  rangkap          integer not null default 1 check (rangkap between 1 and 100),
+  laminating       boolean not null default false,
+  catatan          text check (catatan is null or char_length(catatan) <= 500),
+
+  status_analisis  public.status_analisis not null default 'menunggu_upload',
+  pesan_analisis   text,                                                   -- alasan bila status_analisis = 'gagal'
+
+  harga_estimasi   integer check (harga_estimasi is null or harga_estimasi >= 0),  -- rupiah, setelah pembulatan
+  harga_mentah     numeric(14, 2) check (harga_mentah is null or harga_mentah >= 0),
+  rincian_harga    jsonb,                                                  -- { cetakBw, cetakWarna, laminating }
+  versi_tarif      text,
+  tarif_simulasi   boolean not null default false,
+  harga_final      integer check (harga_final is null or harga_final >= 0), -- opsional: dikonfirmasi admin (menunggu keputusan tim)
+
+  status           public.status_pesanan not null default 'belum_selesai',
+  catatan_admin    text check (catatan_admin is null or char_length(catatan_admin) <= 500),
+
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  selesai_at       timestamptz,
+
+  -- harga hanya boleh terisi setelah analisis selesai
+  constraint harga_setelah_analisis check (harga_estimasi is null or status_analisis = 'siap'),
+  -- waktu selesai konsisten dengan status
+  constraint selesai_konsisten check ((status = 'selesai') = (selesai_at is not null))
+);
+
+create index if not exists orders_client_idx  on public.orders (client_id, created_at desc);
+create index if not exists orders_user_idx    on public.orders (user_id, created_at desc) where user_id is not null;
+create index if not exists orders_status_idx  on public.orders (status, created_at desc);
+
+-- ---------- berkas per pesanan ----------
+create table if not exists public.order_files (
+  id               uuid primary key default gen_random_uuid(),
+  order_id         uuid not null references public.orders (id) on delete cascade,
+  idx              smallint not null check (idx between 0 and 19),         -- urutan berkas dalam pesanan
+  nama_asli        text not null check (char_length(nama_asli) between 1 and 255),
+  storage_path     text not null unique,                                   -- nama di bucket, ditentukan server
+  ukuran_bytes     integer not null check (ukuran_bytes > 0),
+  jumlah_halaman   integer check (jumlah_halaman is null or jumlah_halaman > 0),
+  upload_selesai   boolean not null default false,
+  created_at       timestamptz not null default now(),
+  unique (order_id, idx)
+);
+
+create index if not exists order_files_order_idx on public.order_files (order_id);
+
+-- ---------- hasil analisis warna per halaman ----------
+create table if not exists public.order_pages (
+  id               bigint generated always as identity primary key,
+  file_id          uuid not null references public.order_files (id) on delete cascade,
+  no_halaman       integer not null check (no_halaman >= 1),
+  persen_warna     numeric(5, 2) not null check (persen_warna between 0 and 100),
+  kelas_warna      smallint not null check (kelas_warna in (0, 10, 30, 70, 100)), -- 0 = hitam putih
+  unique (file_id, no_halaman)
+);
+
+-- ---------- updated_at otomatis ----------
+create or replace function public.set_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists orders_set_updated_at on public.orders;
+create trigger orders_set_updated_at
+  before update on public.orders
+  for each row execute function public.set_updated_at();
+
+-- ---------- keamanan ----------
+alter table public.orders      enable row level security;
+alter table public.order_files enable row level security;
+alter table public.order_pages enable row level security;
+-- Sengaja tanpa policy: hanya service role (backend) yang bisa mengakses.
+
+comment on table public.orders      is 'Pesanan cetak. Diakses hanya oleh backend Express (service role).';
+comment on table public.order_files is 'Berkas PDF per pesanan; file asli ada di Storage bucket order-files.';
+comment on table public.order_pages is 'Hasil analisis warna per halaman, agar admin bisa melihat halaman yang berwarna.';
