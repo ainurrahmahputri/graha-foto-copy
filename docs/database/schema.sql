@@ -67,6 +67,7 @@ create table if not exists public.orders (
 create index if not exists orders_client_idx  on public.orders (client_id, created_at desc);
 create index if not exists orders_user_idx    on public.orders (user_id, created_at desc) where user_id is not null;
 create index if not exists orders_status_idx  on public.orders (status, created_at desc);
+create index if not exists orders_status_analisis_idx on public.orders (status_analisis, updated_at);
 
 -- ---------- berkas per pesanan ----------
 create table if not exists public.order_files (
@@ -91,6 +92,7 @@ create table if not exists public.order_pages (
   no_halaman       integer not null check (no_halaman >= 1),
   persen_warna     numeric(5, 2) not null check (persen_warna between 0 and 100),
   kelas_warna      smallint not null check (kelas_warna in (0, 10, 30, 70, 100)), -- 0 = hitam putih
+  confidence       numeric(5, 4) check (confidence is null or confidence between 0 and 1), -- keyakinan model
   unique (file_id, no_halaman)
 );
 

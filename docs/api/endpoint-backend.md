@@ -17,18 +17,21 @@ Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }
 |---|---|---|---|
 | GET | `/health` | publik | Server hidup |
 | GET | `/health/db` | publik | Koneksi Supabase (503 bila belum siap) |
+| GET | `/health/ai` | publik | Mode analisis (`ai`/`tiruan`), status layanan model, isi antrian (503 bila layanan model tidak bisa dihubungi) |
 | GET | `/tarif` | publik | Daftar tarif dan batas kelas warna |
 | POST | `/auth/login` | publik | Login admin, `{ username, password }` -> `{ token, berlakuJam }`. Maks. 10 percobaan/menit per IP |
 | GET | `/config` | publik | Info toko + status buka: `{ shop: { name, address, wa, open, close, mode }, isOpen }` |
 | PUT | `/config` | admin | Ubah info toko; `mode`: `auto` (ikut jam WIB), `open`, `closed` |
 | POST | `/orders` | pelanggan | Buat pesanan, terima signed upload URL per berkas |
 | POST | `/orders/:code/upload-url` | pemilik | Signed upload URL baru (bila yang lama kedaluwarsa) |
-| POST | `/orders/:code/upload-selesai` | pemilik | Konfirmasi upload; backend mengecek Storage lalu menganalisis |
+| POST | `/orders/:code/upload-selesai` | pemilik | Konfirmasi upload; backend mengecek Storage lalu memulai analisis di latar belakang (`202`) |
+| GET | `/orders/:code/status` | pemilik / admin | Status ringkas untuk polling: `{ statusAnalisis, pesanAnalisis, hargaEstimasi, totalHalaman, selesai }` |
 | GET | `/orders/mine` | pelanggan | Pesanan milik `X-Client-Id`, terbaru dulu (maks. 50) |
 | GET | `/orders/:code` | pemilik / admin | Detail pesanan + hasil analisis per halaman |
 | GET | `/orders` | admin | Semua pesanan, `?status=belum_selesai\|selesai&limit=50&offset=0` |
 | PATCH | `/orders/:code` | admin | Ubah `status`, `catatanAdmin`, `hargaFinal` |
 | GET | `/orders/:code/berkas/:idx` | admin | Signed URL unduhan PDF (berlaku 5 menit) |
+| POST | `/orders/:code/analisis-ulang` | admin | Jadwalkan ulang analisis pesanan berstatus `gagal` (`202`; `409` bila bukan `gagal`) |
 
 ## POST /orders
 
@@ -71,12 +74,20 @@ Body:
    }
    ```
    Anon key tidak bisa membaca tabel atau bucket (RLS + bucket privat); token hanya mengizinkan unggah ke path itu.
-3. `POST /orders/:code/upload-selesai`. Backend memastikan semua file ada di Storage (PDF, maks. 10 MB), lalu menjalankan analisis. Respons: pesanan dengan `statusAnalisis` `siap` (atau `gagal`).
+3. `POST /orders/:code/upload-selesai`. Backend memastikan semua file ada di Storage (PDF, maks. 10 MB), lalu memasukkan pesanan ke antrian analisis. Respons **`202`** berisi pesanan dengan `statusAnalisis: "dihitung"`.
    - Bila ada file yang belum terunggah: `400` dengan daftar nama file yang kurang.
    - Aman dipanggil ulang: bila sudah dikonfirmasi, cukup mengembalikan data pesanan.
-4. URL upload berlaku 2 jam. Bila kedaluwarsa sebelum konfirmasi, minta yang baru: `POST /orders/:code/upload-url` (`409` bila sudah dikonfirmasi).
+4. **Polling** `GET /orders/:code/status` setiap 2–3 detik sampai `selesai: true`:
+   ```json
+   { "code": "GM-261215-K7QX", "statusAnalisis": "siap", "pesanAnalisis": null, "status": "belum_selesai",
+     "totalHalaman": 3, "hargaEstimasi": 2000, "selesai": true }
+   ```
+   - `siap`: ambil detail lengkap dengan `GET /orders/:code` lalu tampilkan harga.
+   - `gagal`: tampilkan `pesanAnalisis` apa adanya (sudah dalam bahasa pengguna, mis. PDF rusak atau layanan sedang tidak tersedia).
+   - Analisis biasanya selesai dalam hitungan detik; bila lebih dari ~3 menit, tampilkan bahwa pesanan sedang diproses dan admin akan menindaklanjuti.
+5. URL upload berlaku 2 jam. Bila kedaluwarsa sebelum konfirmasi, minta yang baru: `POST /orders/:code/upload-url` (`409` bila sudah dikonfirmasi). Pesanan yang tidak pernah diunggah dihapus otomatis setelah 24 jam.
 
-> Analisis warna masih **tiruan** dan berjalan langsung saat konfirmasi. Di Tahap 7 analisis dipindah ke layanan Python di latar belakang: respons konfirmasi berisi `statusAnalisis: "dihitung"`, lalu frontend memantau `GET /orders/:code` (polling) sampai `siap` atau `gagal`.
+Analisis memakai layanan model `ai-service` bila `AI_URL` diisi di backend; tanpa itu backend memakai analisis **tiruan** (bukan isi PDF). Lihat `docs/api/kontrak-layanan-analisis.md`.
 
 ## GET /orders/:code/berkas/:idx (admin)
 
@@ -120,7 +131,8 @@ Buka `url` untuk mengunduh PDF dengan nama aslinya. `409` bila berkas belum diun
 ```
 - `harga` bernilai `null` selama analisis belum `siap`.
 - `berkas[].halaman` dan `ringkasanHalaman` hanya ada di detail (`GET /orders/:code` dan respons `POST`), tidak di daftar.
-- `catatanAdmin` hanya muncul untuk admin.
+- `catatanAdmin` hanya muncul untuk admin. Untuk admin, tiap halaman juga memuat `confidence` (keyakinan model, 0–1) dan `perluDicek` (`true` bila di bawah `AMBANG_CONFIDENCE`, bawaan 0,6), dan `ringkasanHalaman.perluDicek` berisi jumlahnya.
+- `totalHalaman` dan `jumlahHalaman` per berkas diperbarui dengan jumlah halaman sebenarnya hasil analisis.
 - Pesanan milik orang lain dijawab `404`, sama seperti kode yang tidak ada.
 
 ## PATCH /orders/:code (admin)

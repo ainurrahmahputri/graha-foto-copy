@@ -29,6 +29,18 @@ export function buatStorageSupabase(db = getSupabase(), bucket = BUCKET_BERKAS) 
         .filter((o) => o.metadata) // abaikan placeholder folder
         .map((o) => ({ nama: o.name, ukuran: o.metadata.size ?? 0, mimetype: o.metadata.mimetype ?? null }));
     },
+    /** Mengunduh isi berkas (dipakai saat mengirim ke layanan model). */
+    async unduh(path) {
+      const { data, error } = await b().download(path);
+      if (error) throw new StorageError(error);
+      return Buffer.from(await data.arrayBuffer());
+    },
+    /** Menghapus beberapa berkas sekaligus. */
+    async hapus(paths) {
+      if (!paths.length) return;
+      const { error } = await b().remove(paths);
+      if (error) throw new StorageError(error);
+    },
     /** Signed URL untuk mengunduh berkas (dipakai admin). */
     async buatUrlUnduh(path, detik, namaUnduh) {
       const { data, error } = await b().createSignedUrl(path, detik, { download: namaUnduh });

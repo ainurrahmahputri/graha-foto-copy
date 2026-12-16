@@ -48,7 +48,7 @@ export function buatRepoSupabase(db = getSupabase()) {
     },
     async getByCode(code) {
       return cek(await db.from("orders")
-        .select(`*, order_files(${KOLOM_BERKAS}, order_pages(no_halaman, persen_warna, kelas_warna))`)
+        .select(`*, order_files(${KOLOM_BERKAS}, order_pages(no_halaman, persen_warna, kelas_warna, confidence))`)
         .eq("code", code)
         .maybeSingle());
     },
@@ -58,6 +58,16 @@ export function buatRepoSupabase(db = getSupabase()) {
         .eq("client_id", clientId)
         .order("created_at", { ascending: false })
         .limit(limit));
+    },
+    async deletePagesForFiles(fileIds) {
+      if (!fileIds.length) return;
+      cek(await db.from("order_pages").delete().in("file_id", fileIds));
+    },
+    /** Pesanan dengan status analisis tertentu; bila sebelum diisi, hanya yang terakhir diubah sebelum waktu itu. */
+    async listByStatusAnalisis(status, { sebelum = null, limit = 100 } = {}) {
+      let q = db.from("orders").select(`*, order_files(${KOLOM_BERKAS})`).eq("status_analisis", status);
+      if (sebelum) q = q.lt("updated_at", sebelum);
+      return cek(await q.order("created_at", { ascending: true }).limit(limit));
     },
     async getShopConfig() {
       const row = cek(await db.from("shop_config").select("data").eq("id", 1).maybeSingle());

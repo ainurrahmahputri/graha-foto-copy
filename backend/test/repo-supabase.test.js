@@ -18,7 +18,7 @@ test("getByCode: memuat berkas dan halaman dalam satu kueri", async () => {
   const db = klienTiruan({ data: null, error: null });
   await buatRepoSupabase(db).getByCode("GM-261215-K7QX");
   assert.deepEqual(db.log[0], ["from", "orders"]);
-  assert.match(db.log[1][1], /order_files\(.*order_pages\(no_halaman, persen_warna, kelas_warna\)\)/);
+  assert.match(db.log[1][1], /order_files\(.*order_pages\(no_halaman, persen_warna, kelas_warna, confidence\)\)/);
   assert.deepEqual(db.log[2], ["eq", "code", "GM-261215-K7QX"]);
   assert.deepEqual(db.log[3], ["maybeSingle"]);
 });
@@ -61,4 +61,17 @@ test("updateFile dan ubahStatusAnalisisJika (kunci status bersyarat)", async () 
   assert.equal(await repo.ubahStatusAnalisisJika("o-1", "menunggu_upload", "dihitung"), null);
   assert.deepEqual(db.log, [["from", "orders"], ["update", { status_analisis: "dihitung", pesan_analisis: null }],
     ["eq", "id", "o-1"], ["eq", "status_analisis", "menunggu_upload"], ["select"], ["maybeSingle"]]);
+});
+
+test("deletePagesForFiles dan listByStatusAnalisis (pemulihan & pembersihan)", async () => {
+  const db = klienTiruan({ data: [], error: null });
+  const repo = buatRepoSupabase(db);
+  await repo.deletePagesForFiles(["f1", "f2"]);
+  assert.deepEqual(db.log, [["from", "order_pages"], ["delete"], ["in", "file_id", ["f1", "f2"]]]);
+  db.log.length = 0;
+  await repo.deletePagesForFiles([]);
+  assert.equal(db.log.length, 0, "daftar kosong tidak memanggil database");
+  await repo.listByStatusAnalisis("dihitung", { sebelum: "2026-12-15T00:00:00Z" });
+  assert.deepEqual(db.log.slice(2), [["eq", "status_analisis", "dihitung"], ["lt", "updated_at", "2026-12-15T00:00:00Z"],
+    ["order", "created_at", { ascending: true }], ["limit", 100]]);
 });

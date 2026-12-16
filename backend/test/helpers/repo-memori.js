@@ -25,6 +25,7 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
 
   const repo = {
     _data: { orders, files, pages },
+    _jam: (iso) => { jam = Date.parse(iso); },
     async insertOrder(row) {
       if (bentrok > 0) { bentrok--; throw dupErr(); }
       if (orders.some((o) => o.code === row.code)) throw dupErr();
@@ -69,7 +70,9 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
     async deleteOrder(id) {
       const i = orders.findIndex((o) => o.id === id);
       if (i >= 0) orders.splice(i, 1);
+      const ids = files.filter((f) => f.order_id === id).map((f) => f.id);
       for (let j = files.length - 1; j >= 0; j--) if (files[j].order_id === id) files.splice(j, 1);
+      for (let j = pages.length - 1; j >= 0; j--) if (ids.includes(pages[j].file_id)) pages.splice(j, 1);
     },
     async getByCode(code) {
       const o = orders.find((x) => x.code === code);
@@ -77,6 +80,13 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
     },
     async listByClient(clientId, limit) {
       return orders.filter((o) => o.client_id === clientId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map((o) => gabung(o, false));
+    },
+    async deletePagesForFiles(fileIds) {
+      for (let i = pages.length - 1; i >= 0; i--) if (fileIds.includes(pages[i].file_id)) pages.splice(i, 1);
+    },
+    async listByStatusAnalisis(status, { sebelum = null, limit = 100 } = {}) {
+      return orders.filter((o) => o.status_analisis === status && (!sebelum || o.updated_at < sebelum))
+        .sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(0, limit).map((o) => gabung(o, false));
     },
     async getShopConfig() {
       return toko ? structuredClone(toko) : null;

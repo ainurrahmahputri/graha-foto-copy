@@ -4,6 +4,7 @@
 |---|---|
 | `schema.sql` | Tabel `orders`, `order_files`, `order_pages`, tipe status, trigger `updated_at`, dan Row Level Security |
 | `storage.sql` | Bucket privat `order-files` untuk berkas PDF (maks. 10 MB, hanya `application/pdf`) |
+| `migrasi/002_confidence_halaman.sql` | Kolom keyakinan model per halaman + indeks status analisis. **Jalankan sekali** bila database dibuat sebelum 16 Des 2026 |
 | `migrasi/001_shop_config.sql` | Tabel konfigurasi toko. **Jalankan sekali** bila database dibuat sebelum 15 Des 2026 (sudah termasuk di `schema.sql` untuk database baru) |
 
 ## Struktur tabel

@@ -15,8 +15,10 @@ router.get("/mine", c.wajibKlien, c.milikSaya);
 router.get("/", c.wajibAdmin, c.daftar);
 router.patch("/:code", c.wajibAdmin, c.ubah);
 router.get("/:code/berkas/:idx", c.wajibAdmin, c.unduhBerkas);           // signed URL unduhan PDF
+router.post("/:code/analisis-ulang", c.wajibAdmin, c.analisisUlang);      // jadwalkan ulang analisis yang gagal
 
 // Pelanggan pemilik pesanan atau admin
+router.get("/:code/status", c.aksesDetail, c.status);                   // ringkas, untuk polling analisis
 router.get("/:code", c.aksesDetail, c.detail);
 
 export default router;
