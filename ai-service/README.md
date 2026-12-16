@@ -53,7 +53,6 @@ Tabel berikut berasal dari output evaluasi test pada notebook, dengan 750 gambar
 | Model/metode | Konfigurasi | Akurasi uji | Macro F1-Score | MAE warna | Ukuran bobot |
 |---|---|---:|---:|---:|---:|
 | Baseline CV (Chroma > 32) | Aturan RGB | 100,00% | 1,0000 | 0,4647% | — |
-| `ConvNeXt-Tiny Dual-Head` | Backbone pretrained didefinisikan di notebook; tidak ada hasil training/evaluasi final yang dilaporkan | Tidak tersedia | Tidak tersedia | Tidak tersedia | Tidak tersedia |
 | `CustomDualHeadCNN` 3-blok (`best_custom_3block.pth`) | Scratch, `lr=1e-3`, 20 epoch | 94,67% | 0,9463 | 1,3718% | 0,50 MB |
 | `CustomDualHeadCNN` 5-blok (`best_custom_5block.pth`) | Scratch, `lr=1e-3`, 20 epoch | **97,20%** | **0,9719** | **1,3716%** | **6,51 MB** |
 | `CustomDualHeadCNN` 5-blok tuned (`best_custom_5block_tuned.pth`) | Scratch, `lr=5e-4`, warmup, dropout 0,3 | 96,13% | 0,9612 | 2,8292% | 6,51 MB |
@@ -62,7 +61,7 @@ Pada eksperimen custom CNN, data training menggunakan `RandomHorizontalFlip(p=0.
 
 Penyetelan model 5-blok mengubah konfigurasi optimizer dan regularisasi (learning rate lebih rendah, warmup, weight decay lebih besar, dan dropout 0,3), tetapi pada hasil uji yang dilaporkan metriknya lebih rendah daripada model 5-blok standar. Karena itu, angka 97,20% / 0,9719 / 1,3716% tidak boleh dianggap sebagai hasil model tuned.
 
-**Kesesuaian bobot layanan:** `app/main.py` memuat `models/best_custom_5block.pth`, sesuai dengan checkpoint 5-blok standar yang memperoleh akurasi 97,20%, Macro F1 0,9719, dan MAE 1,3716% pada evaluasi notebook. Folder `models/` saat ini menyediakan file tersebut dengan ukuran 6.828.565 byte (sekitar 6,51 MiB, dibulatkan 6,51 MB pada tabel notebook). Checkpoint 3-blok dan tuned tidak tersedia di folder layanan saat ini. Notebook mendefinisikan arsitektur ConvNeXt-Tiny, tetapi cell training/evaluasi final hanya melaporkan baseline CV dan tiga model custom CNN; angka evaluasi ConvNeXt tidak tersedia. Sebagai catatan reproduksibilitas, teks tabel output notebook menyebut tuned 25 epoch, sedangkan konfigurasi cell training menetapkan 15 epoch.
+**Kesesuaian bobot layanan:** `app/main.py` memuat `models/best_custom_5block.pth`, sesuai dengan checkpoint 5-blok standar yang memperoleh akurasi 97,20%, Macro F1 0,9719, dan MAE 1,3716% pada evaluasi notebook. Folder `models/` saat ini menyediakan file tersebut dengan ukuran 6.828.565 byte (sekitar 6,51 MiB, dibulatkan 6,51 MB pada tabel notebook). Checkpoint 3-blok dan tuned tidak tersedia di folder layanan saat ini. Sebagai catatan reproduksibilitas, teks tabel output notebook menyebut tuned 25 epoch, sedangkan konfigurasi cell training menetapkan 15 epoch.
 
 ## Pemeriksaan Kualitas dan Saran AI
 
