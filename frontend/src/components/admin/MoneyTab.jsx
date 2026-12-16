@@ -41,7 +41,7 @@ export default function MoneyTab({ orders, exp, refreshExp }) {
   return (
     <>
       <div className="ah">
-        <div><span className="eb">Dashboard<Lv /></span><h2>Keuangan</h2><p>Omset dihitung dari pesanan yang sudah dikonfirmasi. Laba bersih adalah omset dikurangi pengeluaran.</p></div>
+        <div><span className="eb">Dashboard<Lv /></span><h2>Keuangan</h2></div>
         <div><label className="lbl">Bulan</label><input type="month" className="inp w-auto" value={mon}  onChange={(e) => setMon(e.target.value)} /></div>
       </div>
       <div className="kpis">

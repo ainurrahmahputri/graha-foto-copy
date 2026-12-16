@@ -7,8 +7,8 @@ import { burst, hap } from "./fx/effects.js";
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-export const DRAFT0 = { files: [], color: "bw", size: "A4", sides: "1", copies: 1, bind: "none", pickup: "today", name: "", wa: "", note: "" };
-const NOTIFY = ["dikonfirmasi", "dicetak", "siap", "selesai", "ditolak"];
+export const DRAFT0 = { files: [], color: "bw", size: "A4", sides: "1", copies: 1, bind: "none", pickup: "today", name: "", wa: "", note: "", laminating: false, jam: "" };
+const NOTIFY = ["dikonfirmasi", "dicetak", "siap", "selesai", "ditolak", "diproses", "gagal"];
 
 export function AppProvider({ children }) {
   /* --- toko & tampilan --- */
@@ -95,7 +95,7 @@ export function AppProvider({ children }) {
     setDraft((d) => ({ ...d, ...patch }));
     if (!keepOrder) setOrder(null);
   }, []);
-  const calc = useMemo(() => calcTotal(draft, cfg), [draft, cfg]);
+  const calc = useMemo(() => (isDemo ? calcTotal(draft, cfg) : { pages: 0, unit: 0, print: 0, bind: 0, total: 0 }), [draft, cfg]);
 
   /* --- admin --- */
   const [loginOpen, setLoginOpen] = useState(false);

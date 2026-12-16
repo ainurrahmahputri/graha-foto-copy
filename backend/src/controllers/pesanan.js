@@ -1,4 +1,5 @@
-import { getRepo, getStorage } from "../repositories/index.js";
+import { getRepo, getStorage, getStorageBukti } from "../repositories/index.js";
+import * as bukti from "../services/bukti.js";
 import { isAdmin, wajibAdmin } from "../middleware/admin.js";
 import { wajibKlien } from "../middleware/klien.js";
 import * as svc from "../services/pesanan.js";
@@ -53,6 +54,18 @@ export async function ubah(req, res) {
 
 export async function unduhBerkas(req, res) {
   res.json(await svc.urlUnduhBerkas(getRepo(), getStorage(), req.params.code, req.params.idx));
+}
+
+export async function urlUnggahBukti(req, res) {
+  res.json(await bukti.urlUnggahBukti(getRepo(), getStorageBukti(), req.params.code, req.clientId));
+}
+
+export async function konfirmasiBukti(req, res) {
+  res.json(await bukti.konfirmasiBukti(getRepo(), getStorageBukti(), req.params.code, req.clientId, req.body));
+}
+
+export async function lihatBukti(req, res) {
+  res.json(await bukti.urlLihatBukti(getRepo(), getStorageBukti(), req.params.code));
 }
 
 export { wajibAdmin, wajibKlien };

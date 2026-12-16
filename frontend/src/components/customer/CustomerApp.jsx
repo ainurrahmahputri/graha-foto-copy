@@ -8,6 +8,8 @@ import Step2 from "./Step2Confirm.jsx";
 import Step3 from "./Step3Pay.jsx";
 import Step4 from "./Step4Track.jsx";
 
+const STEPS = [Step1, Step2, Step3, Step4];
+
 const NAMES = ["Berkas", "Konfirmasi", "Bayar", "Lacak"];
 const BAR0 = { label: "Estimasi total", amount: 0, text: "Lanjut", disabled: true, busy: false, back: false, hidden: false, fn: { current: {} } };
 
@@ -30,7 +32,7 @@ export default function CustomerApp() {
     return () => { clearTimeout(a); clearTimeout(b); };
   }, [tab, view]);
 
-  const Step = tab === 3 && !order ? Step1 : [Step1, Step2, Step3, Step4][tab - 1];
+  const Step = tab === 3 && !order ? STEPS[0] : STEPS[tab - 1];
 
   return (
     <BarCtx.Provider value={setBar}>

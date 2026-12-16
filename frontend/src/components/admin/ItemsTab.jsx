@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../../api/client.js";
+import { api, isDemo } from "../../api/client.js";
 import { useApp } from "../../context.jsx";
 import { INV0 } from "../../lib/config.js";
 import { rp } from "../../lib/format.js";
@@ -44,7 +44,7 @@ export default function ItemsTab({ inv, setInv }) {
           <button className="btn primary" onClick={add}>Tambah</button>
         </div>
       </div>
-      <div className="panel"><h3>Layanan & harga</h3>
+      {isDemo && <div className="panel"><h3>Layanan & harga</h3>
         <table className="t"><tbody>
           <tr><th>Layanan</th><th className="r">Harga</th></tr>
           {["A4", "F4", "A3"].flatMap((s) => [
@@ -55,7 +55,7 @@ export default function ItemsTab({ inv, setInv }) {
           <tr><td>Jilid spiral</td><td className="r">{rp(P.bind.spiral)}</td></tr>
         </tbody></table>
         <p className="text-[12px] text-(color:--muted) mt-2.5">Ubah harga di menu Pengaturan.</p>
-      </div>
+      </div>}
     </>
   );
 }
