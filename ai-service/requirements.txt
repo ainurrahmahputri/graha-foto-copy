@@ -6,3 +6,5 @@ pillow
 gdown
 torch
 torchvision
+google-genai>=3.9,<4
+tzdata
