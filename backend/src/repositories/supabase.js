@@ -4,7 +4,7 @@
 */
 import { getSupabase } from "../config/supabase.js";
 
-const KOLOM_BERKAS = "id, idx, nama_asli, storage_path, ukuran_bytes, jumlah_halaman, upload_selesai";
+const KOLOM_BERKAS = "id, idx, nama_asli, storage_path, ukuran_bytes, jumlah_halaman, upload_selesai, saran";
 
 export class RepoError extends Error {
   constructor(error) {
@@ -75,6 +75,40 @@ export function buatRepoSupabase(db = getSupabase()) {
     },
     async saveShopConfig(data) {
       cek(await db.from("shop_config").upsert({ id: 1, data, updated_at: new Date().toISOString() }));
+    },
+    async getHargaToko() {
+      return cek(await db.from("harga_toko").select("data").eq("id", 1).maybeSingle())?.data ?? null;
+    },
+    async saveHargaToko(data) {
+      cek(await db.from("harga_toko").upsert({ id: 1, data, updated_at: new Date().toISOString() }));
+    },
+    async getStok() {
+      return cek(await db.from("stok").select("data").eq("id", 1).maybeSingle())?.data ?? null;
+    },
+    async saveStok(data) {
+      cek(await db.from("stok").upsert({ id: 1, data, updated_at: new Date().toISOString() }));
+    },
+    async listSelesaiSebelum(iso) {
+      return cek(await db.from("orders").select(`id, order_files!inner(${KOLOM_BERKAS})`)
+        .eq("status", "selesai").lt("selesai_at", iso).eq("order_files.upload_selesai", true).limit(500));
+    },
+    async listPengeluaran() {
+      return cek(await db.from("pengeluaran").select("id, tanggal, keterangan, jumlah").order("tanggal", { ascending: false }).limit(1000));
+    },
+    async insertPengeluaran(row) {
+      return cek(await db.from("pengeluaran").insert(row).select("id, tanggal, keterangan, jumlah").single());
+    },
+    async deletePengeluaran(id) {
+      cek(await db.from("pengeluaran").delete().eq("id", id));
+    },
+    async getAkun(noWa) {
+      return cek(await db.from("akun_pelanggan").select("*").eq("no_wa", noWa).maybeSingle());
+    },
+    async insertAkun(row) {
+      return cek(await db.from("akun_pelanggan").insert(row).select().single());
+    },
+    async updateAkun(noWa, patch) {
+      cek(await db.from("akun_pelanggan").update(patch).eq("no_wa", noWa));
     },
     async list({ status, limit, offset }) {
       let q = db.from("orders").select(`*, order_files(${KOLOM_BERKAS})`, { count: "exact" });

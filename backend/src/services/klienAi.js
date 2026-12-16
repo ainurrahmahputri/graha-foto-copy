@@ -44,6 +44,7 @@ export function normalisasiRespons(json) {
   if (Array.isArray(json.rincian)) {
     return {
       jumlahHalaman: json.total_halaman,
+      ...(typeof json.saran === "string" && json.saran.trim() ? { saran: json.saran.trim().slice(0, 1500) } : {}),
       halaman: json.rincian.map((r) => ({ noHalaman: r?.halaman, persenWarna: r?.persen_warna, kelasWarna: r?.kelas_tarif, confidence: r?.confidence })),
     };
   }

@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import Akun from "./Akun.jsx";
+import { isDemo } from "../../api/client.js";
 import { useApp } from "../../context.jsx";
 import { FLOW, ST, fmtDateTime, rp } from "../../lib/format.js";
 import Art from "../ui/Art.jsx";
@@ -7,15 +9,20 @@ import { useBar } from "./PayBar.jsx";
 
 /* ilustrasi + kalimat singkat per status */
 const STMSG = {
-  menunggu: ["stack", "Buktimu lagi dicek admin. Biasanya tidak lama."],
-  dikonfirmasi: ["stack", "Pembayaran diterima. Berkasmu masuk antrean cetak."],
-  dicetak: ["printer", "Lagi dicetak sekarang. Sebentar lagi jadi."],
-  siap: ["bag", "Printanmu sudah jadi. Ambil di toko dan sebutkan kode pesanan."],
-  selesai: ["pick", "Selesai. Makasih sudah print di sini!"],
+  menunggu: ["stack", "Buktimu lagi dicek."],
+  dikonfirmasi: ["stack", "Masuk antrean cetak."],
+  dicetak: ["printer", "Lagi dicetak."],
+  siap: ["bag", "Sudah jadi, silakan ambil."],
+  selesai: ["pick", "Makasih sudah print di sini!"],
 };
 
 export default function Step4() {
-  const { myOrders, setOrder, goTab, flash, setFlash, toast } = useApp();
+  const { cfg, myOrders, order, setOrder, goTab, flash, setFlash, toast } = useApp();
+  const [pilih, setPilih] = useState(() => order?.code ?? null);
+  const [buka, setBuka] = useState(false);
+  const utama = myOrders.find((o) => o.code === pilih) || myOrders[0];
+  const lain = myOrders.filter((o) => o !== utama);
+  const wa = (cfg.wa || "").replace(/\D/g, "").replace(/^0/, "62");
   useBar({ label: "", amount: 0, text: "", hidden: true });
 
   /* kartu yang statusnya baru berubah berkedip sebentar */
@@ -30,7 +37,7 @@ export default function Step4() {
   return (
     <>
       <PageTitle step="Langkah 4 · Lacak" a="Pantau" b="pesanan" art="none" />
-      {myOrders.length ? myOrders.map((o) => {
+      {utama ? [utama].map((o) => {
         const idx = FLOW.indexOf(o.status), rej = o.status === "ditolak", draft = o.status === "draft", calcing = o.status === "menghitung", m = STMSG[o.status];
         return (
           <div key={o.code} data-code={o.code} className={"card trk" + (flash.has(o.code) ? " flash" : "")}>
@@ -39,11 +46,13 @@ export default function Step4() {
             <div className={"tstat s-" + o.status}>{ST[o.status]}</div>
             {rej ? (
               <div className="res bad"><b>Pesanan ditolak</b>{o.adminNote || "Hubungi toko untuk info lebih lanjut."}</div>
+            ) : o.status === "gagal" ? (
+              <div className="res bad"><b>Analisis gagal</b>{o.pesan || "Hubungi toko."}</div>
             ) : calcing ? (
-              <div className="res warn"><b>Harga lagi dihitung</b>Berkasmu dianalisis dulu. Tombol bayar muncul sebentar lagi.</div>
+              <div className="res warn"><b>Harga lagi dihitung</b></div>
             ) : draft ? (
               <>
-                <div className="res warn"><b>Belum dibayar</b>Selesaikan pembayaran supaya pesananmu diproses.</div>
+                <div className="res warn"><b>Belum dibayar</b></div>
                 <button className="btn primary sm mt-2.5"  onClick={() => { setOrder(o); goTab(3); }}>Bayar sekarang</button>
               </>
             ) : (
@@ -67,7 +76,7 @@ export default function Step4() {
             <div className="tinfo">
               <p><b>{o.name}</b></p>
               <p className="tf">{o.files.map((f, i) => <span key={i}>{f.name}<br /></span>)}</p>
-              <p className="tp">Diambil {o.pickupLabel || ""}</p>
+              {o.pickupLabel && <p className="tp">Diambil {o.pickupLabel}</p>}
               <div className="ttot">{o.total == null ? "Menghitung…" : rp(o.total)}</div>
             </div>
           </div>
@@ -80,6 +89,19 @@ export default function Step4() {
           <button className="btn primary mt-3.5"  onClick={() => goTab(1)}>Mulai print</button>
         </div>
       )}
+      {lain.length > 0 && (
+        <div className="hist">
+          <button className="hh" onClick={() => setBuka(!buka)}><span>Riwayat ({lain.length})</span><span>{buka ? "Tutup" : "Lihat"}</span></button>
+          {buka && lain.map((o) => (
+            <button key={o.code} className="hrow" onClick={() => { setPilih(o.code); setBuka(false); document.getElementById("app")?.scrollTo(0, 0); }}>
+              <span><b>{o.files[0]?.name || o.code}</b><small>{fmtDateTime(o.createdAt)}</small></span>
+              <span className="r"><b>{o.total == null ? "—" : rp(o.total)}</b><small>{ST[o.status]}</small></span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!isDemo && wa && <a className="wa" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer">Chat toko di WhatsApp</a>}
+      {!isDemo && <Akun />}
     </>
   );
 }

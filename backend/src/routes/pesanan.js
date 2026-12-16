@@ -10,6 +10,9 @@ router.post("/", batas, c.wajibKlien, c.buat);                                  
 router.post("/:code/upload-url", batas, c.wajibKlien, c.urlUpload);              //    minta URL baru bila kedaluwarsa
 router.post("/:code/upload-selesai", batas, c.wajibKlien, c.uploadSelesai);      // 3. konfirmasi setelah unggah ke Storage
 router.get("/mine", c.wajibKlien, c.milikSaya);
+router.post("/:code/bukti-url", batas, c.wajibKlien, c.urlUnggahBukti);
+router.post("/:code/bukti-selesai", batas, c.wajibKlien, c.konfirmasiBukti);
+router.get("/:code/bukti", c.wajibAdmin, c.lihatBukti);
 
 // Admin (Authorization: Bearer <token dari POST /api/auth/login>)
 router.get("/", c.wajibAdmin, c.daftar);

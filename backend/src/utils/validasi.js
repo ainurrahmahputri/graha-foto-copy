@@ -26,6 +26,10 @@ export function validasiPesananBaru(body, tarif) {
   const laminating = body.laminating ?? false;
   if (typeof laminating !== "boolean") throw new ValidasiError("Pilihan laminating harus true atau false.");
 
+  const { jilid, sisi } = body;
+  if (jilid !== undefined && !["none", "staples", "spiral"].includes(jilid)) throw new ValidasiError("Pilihan jilid tidak valid.");
+  if (sisi !== undefined && !["1", "2"].includes(sisi)) throw new ValidasiError("Pilihan sisi cetak tidak valid.");
+
   let catatan = body.catatan ?? null;
   if (catatan !== null) {
     if (typeof catatan !== "string") throw new ValidasiError("Catatan harus berupa teks.");
@@ -52,13 +56,13 @@ export function validasiPesananBaru(body, tarif) {
     return { idx: i, nama: n, ukuran: b.ukuran, jumlahHalaman: b.jumlahHalaman };
   });
 
-  return { nama, noWa, jenisKertas: body.jenisKertas, rangkap, laminating, catatan, berkas: berkasBersih };
+  return { nama, noWa, jenisKertas: body.jenisKertas, rangkap, laminating, catatan, jilid, sisi, berkas: berkasBersih };
 }
 
 /** Memvalidasi body PATCH /api/orders/:code (admin). */
 export function validasiUbahPesanan(body) {
   if (!isObj(body)) throw new ValidasiError("Data perubahan harus berupa objek JSON.");
-  const boleh = ["status", "catatanAdmin", "hargaFinal"];
+  const boleh = ["status", "tahap", "catatanAdmin", "hargaFinal"];
   const kunci = Object.keys(body);
   const asing = kunci.find((k) => !boleh.includes(k));
   if (asing) throw new ValidasiError(`Kolom "${asing}" tidak bisa diubah. Yang bisa diubah: ${boleh.join(", ")}.`);
@@ -68,6 +72,10 @@ export function validasiUbahPesanan(body) {
   if ("status" in body) {
     if (!STATUS_PESANAN.includes(body.status)) throw new ValidasiError(`Status harus salah satu dari: ${STATUS_PESANAN.join(", ")}.`);
     hasil.status = body.status;
+  }
+  if ("tahap" in body) {
+    if (body.tahap !== null && !["dikonfirmasi", "dicetak", "siap", "ditolak"].includes(body.tahap)) throw new ValidasiError("Tahap pesanan tidak valid.");
+    hasil.tahap = body.tahap;
   }
   if ("catatanAdmin" in body) {
     const c = body.catatanAdmin;
