@@ -57,6 +57,12 @@ Tabel berikut berasal dari output evaluasi test pada notebook, dengan 750 gambar
 | `CustomDualHeadCNN` 5-blok (`best_custom_5block.pth`) | Scratch, `lr=1e-3`, 20 epoch | **97,20%** | **0,9719** | **1,3716%** | **6,51 MB** |
 | `CustomDualHeadCNN` 5-blok tuned (`best_custom_5block_tuned.pth`) | Scratch, `lr=5e-4`, warmup, dropout 0,3 | 96,13% | 0,9612 | 2,8292% | 6,51 MB |
 
+### Visualisasi Hasil Eksperimen
+
+Grafik berikut merangkum kurva MAE dan Macro F1 validasi per epoch, akurasi pada test set, serta confusion matrix ketiga konfigurasi CNN.
+
+![Grafik perbandingan hasil eksperimen model CNN](notebooks/perbandingan_model_from_scratch.png)
+
 Pada eksperimen custom CNN, data training menggunakan `RandomHorizontalFlip(p=0.5)` dan `RandomVerticalFlip(p=0.5)`; validasi dan test hanya menggunakan resize dan konversi tensor. Dibanding model 3-blok, model 5-blok scratch meningkatkan akurasi uji dari 94,67% menjadi 97,20%, dengan macro F1 0,9719 dan MAE warna 1,3716%. Ini merupakan hasil terbaik di antara model CNN yang memiliki evaluasi final tercatat pada notebook. Baseline CV juga menghasilkan angka yang tercatat lebih tinggi, tetapi merupakan metode aturan warna tersendiri dan tidak menghasilkan prediksi dari arsitektur CNN.
 
 Penyetelan model 5-blok mengubah konfigurasi optimizer dan regularisasi (learning rate lebih rendah, warmup, weight decay lebih besar, dan dropout 0,3), tetapi pada hasil uji yang dilaporkan metriknya lebih rendah daripada model 5-blok standar. Karena itu, angka 97,20% / 0,9719 / 1,3716% tidak boleh dianggap sebagai hasil model tuned.
