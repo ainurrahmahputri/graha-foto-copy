@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 
 export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jedaMs = 0 } = {}) {
   const orders = [], files = [], pages = [];
+  let toko = null;
   let bentrok = bentrokKode;
   let jam = Date.parse("2026-12-15T02:00:00Z");
   const waktu = () => new Date((jam += 1000)).toISOString();
@@ -76,6 +77,12 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
     },
     async listByClient(clientId, limit) {
       return orders.filter((o) => o.client_id === clientId).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit).map((o) => gabung(o, false));
+    },
+    async getShopConfig() {
+      return toko ? structuredClone(toko) : null;
+    },
+    async saveShopConfig(data) {
+      toko = structuredClone(data);
     },
     async list({ status, limit, offset }) {
       const semua = orders.filter((o) => !status || o.status === status).sort((a, b) => b.created_at.localeCompare(a.created_at));

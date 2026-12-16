@@ -59,6 +59,13 @@ export function buatRepoSupabase(db = getSupabase()) {
         .order("created_at", { ascending: false })
         .limit(limit));
     },
+    async getShopConfig() {
+      const row = cek(await db.from("shop_config").select("data").eq("id", 1).maybeSingle());
+      return row?.data ?? null;
+    },
+    async saveShopConfig(data) {
+      cek(await db.from("shop_config").upsert({ id: 1, data, updated_at: new Date().toISOString() }));
+    },
     async list({ status, limit, offset }) {
       let q = db.from("orders").select(`*, order_files(${KOLOM_BERKAS})`, { count: "exact" });
       if (status) q = q.eq("status", status);

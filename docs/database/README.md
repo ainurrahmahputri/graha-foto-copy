@@ -4,6 +4,7 @@
 |---|---|
 | `schema.sql` | Tabel `orders`, `order_files`, `order_pages`, tipe status, trigger `updated_at`, dan Row Level Security |
 | `storage.sql` | Bucket privat `order-files` untuk berkas PDF (maks. 10 MB, hanya `application/pdf`) |
+| `migrasi/001_shop_config.sql` | Tabel konfigurasi toko. **Jalankan sekali** bila database dibuat sebelum 15 Des 2026 (sudah termasuk di `schema.sql` untuk database baru) |
 
 ## Struktur tabel
 
@@ -13,6 +14,7 @@ orders (1) ──< order_files (banyak) ──< order_pages (banyak)
 
 - **orders**: satu pesanan. Opsi cetak, status analisis (`menunggu_upload` → `dihitung` → `siap` / `gagal`), estimasi harga beserta rinciannya dan versi tarif yang dipakai, status pesanan (`belum_selesai` / `selesai`).
 - **order_files**: berkas PDF dalam pesanan. File aslinya ada di Storage; tabel ini menyimpan nama asli, path di bucket (ditentukan server), ukuran, jumlah halaman, dan tanda upload selesai.
+- **shop_config**: satu baris berisi info toko (nama, alamat, WA, jam buka/tutup, mode), diubah admin lewat `PUT /api/config`.
 - **order_pages**: hasil analisis warna per halaman (persentase dan kelas 0/10/30/70/100), supaya admin bisa melihat halaman mana yang berwarna.
 
 Tarif tidak disimpan di database. Sumbernya `backend/src/config/tarif.json` (tercatat di Git), dan setiap pesanan menyimpan `versi_tarif` yang dipakai saat dihitung.

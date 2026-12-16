@@ -5,7 +5,7 @@
              npm run uji:upload -- --hapus  (data uji dihapus lagi setelah selesai)
 
   Skrip ini meniru frontend: membuat pesanan, mengunggah PDF lewat signed URL,
-  mengonfirmasi upload, lalu (bila ADMIN_API_KEY ada) mengunduh ulang sebagai admin.
+  mengonfirmasi upload, lalu (bila ADMIN_PASSWORD diisi di terminal) login dan mengunduh ulang sebagai admin.
 */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -63,13 +63,14 @@ async function main() {
   const k = await api("POST", `/orders/${o.code}/upload-selesai`);
   console.log(`    status ${k.statusAnalisis}, upload selesai: ${k.berkas.every((b) => b.uploadSelesai)}, harga Rp${k.harga?.estimasi}`);
 
-  if (process.env.ADMIN_API_KEY) {
-    langkah(6, "Admin mengunduh berkas lewat signed URL");
-    const d = await api("GET", `/orders/${o.code}/berkas/0`, undefined, { Authorization: `Bearer ${process.env.ADMIN_API_KEY}` });
+  if (process.env.ADMIN_PASSWORD) {
+    langkah(6, "Admin login, lalu mengunduh berkas lewat signed URL");
+    const { token } = await api("POST", "/auth/login", { username: process.env.ADMIN_USER || "admin", password: process.env.ADMIN_PASSWORD });
+    const d = await api("GET", `/orders/${o.code}/berkas/0`, undefined, { Authorization: `Bearer ${token}` });
     const unduhan = Buffer.from(await (await fetch(d.url)).arrayBuffer());
     console.log(unduhan.equals(isiPdf) ? `    ✓ isi berkas sama persis (${unduhan.length} byte)` : "    ✗ isi berkas BERBEDA");
   } else {
-    console.log("\n(lewati langkah 6: ADMIN_API_KEY belum diisi)");
+    console.log('\n(lewati langkah 6: isi password admin dulu di terminal, mis. PowerShell: $env:ADMIN_PASSWORD="passwordmu"; npm run uji:upload)');
   }
 
   if (HAPUS) {

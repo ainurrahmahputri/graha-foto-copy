@@ -1,4 +1,5 @@
-/* JWT (HS256) dan hash password memakai modul bawaan Node, tanpa library tambahan. */
+/* JWT (HS256) dan hash password scrypt memakai modul bawaan Node, tanpa library tambahan.
+   Diambil dari backend-tes (Ainurrahmahputri) saat penggabungan backend, 15 Des 2026. */
 import crypto from "node:crypto";
 
 const b64u = (x) => Buffer.from(x).toString("base64url");

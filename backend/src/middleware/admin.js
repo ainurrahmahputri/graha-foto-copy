@@ -1,29 +1,28 @@
 /*
-  Penjaga akses admin SEMENTARA, dipakai sampai Tahap 8 (login admin + JWT).
-  Admin mengirim header "Authorization: Bearer <ADMIN_API_KEY>".
-  Kunci minimal 16 karakter, disimpan hanya di backend/.env.
+  Akses admin dengan JWT dari POST /api/auth/login.
+  Admin mengirim header "Authorization: Bearer <token>". Token berlaku 12 jam.
 */
-import { createHash, timingSafeEqual } from "node:crypto";
+import { verifyJwt } from "../utils/keamanan.js";
+import { konfigurasiAdmin } from "../config/auth.js";
 
-const hash = (s) => createHash("sha256").update(s).digest();
-
-function kunciAdmin() {
-  const k = process.env.ADMIN_API_KEY?.trim();
-  return k && k.length >= 16 ? k : null;
-}
-
-export function isAdmin(req) {
-  const kunci = kunciAdmin();
+export function bacaAdmin(req) {
+  const k = konfigurasiAdmin();
+  if (k.masalah.length) return null;
   const m = (req.get("Authorization") || "").match(/^Bearer\s+(.+)$/);
-  if (!kunci || !m) return false;
-  return timingSafeEqual(hash(m[1].trim()), hash(kunci)); // perbandingan waktu-konstan
+  if (!m) return null;
+  const isi = verifyJwt(m[1].trim(), k.secret);
+  return isi && isi.peran === "admin" ? isi : null;
 }
+
+export const isAdmin = (req) => Boolean(bacaAdmin(req));
 
 export function wajibAdmin(req, res, next) {
-  if (!kunciAdmin()) {
-    return res.status(503).json({ message: "Akses admin belum dikonfigurasi. Isi ADMIN_API_KEY (minimal 16 karakter) di backend/.env." });
+  const k = konfigurasiAdmin();
+  if (k.masalah.length) {
+    return res.status(503).json({ message: `Login admin belum dikonfigurasi: ${k.masalah.join("; ")}.` });
   }
-  if (!isAdmin(req)) return res.status(401).json({ message: "Akses admin ditolak. Silakan login sebagai admin." });
-  req.admin = true;
+  const isi = bacaAdmin(req);
+  if (!isi) return res.status(401).json({ message: "Sesi admin tidak valid atau sudah habis. Silakan login lagi." });
+  req.admin = isi;
   next();
 }

@@ -1,15 +1,17 @@
 import { Router } from "express";
 import * as c from "../controllers/pesanan.js";
+import { batasPesanan } from "../middleware/batasPermintaan.js";
 
 const router = Router();
+const batas = batasPesanan(); // per IP, untuk endpoint yang menulis data
 
 // Pelanggan (header X-Client-Id)
-router.post("/", c.wajibKlien, c.buat);                                   // 1. catat pesanan, terima signed upload URL
-router.post("/:code/upload-url", c.wajibKlien, c.urlUpload);              //    minta URL baru bila kedaluwarsa
-router.post("/:code/upload-selesai", c.wajibKlien, c.uploadSelesai);      // 3. konfirmasi setelah unggah ke Storage
+router.post("/", batas, c.wajibKlien, c.buat);                                   // 1. catat pesanan, terima signed upload URL
+router.post("/:code/upload-url", batas, c.wajibKlien, c.urlUpload);              //    minta URL baru bila kedaluwarsa
+router.post("/:code/upload-selesai", batas, c.wajibKlien, c.uploadSelesai);      // 3. konfirmasi setelah unggah ke Storage
 router.get("/mine", c.wajibKlien, c.milikSaya);
 
-// Admin (sementara: Authorization: Bearer <ADMIN_API_KEY>, diganti JWT di Tahap 8)
+// Admin (Authorization: Bearer <token dari POST /api/auth/login>)
 router.get("/", c.wajibAdmin, c.daftar);
 router.patch("/:code", c.wajibAdmin, c.ubah);
 router.get("/:code/berkas/:idx", c.wajibAdmin, c.unduhBerkas);           // signed URL unduhan PDF

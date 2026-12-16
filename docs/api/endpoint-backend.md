@@ -1,15 +1,15 @@
 # Endpoint Backend (versi baru)
 
-Dokumen ini menggantikan bagian pesanan di `docs/API.md` (yang masih memakai model harga lama).
+Dokumen ini adalah kontrak **satu-satunya backend** (`backend/`). `docs/API.md` adalah kontrak lama (model harga A4/F4/A3, bukti bayar, stok, keuangan) dan tidak dipakai lagi.
 Base URL: `http://localhost:3000/api` (lokal) atau alamat Railway. Semua body dan respons JSON.
-Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }`.
+Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }`. Terlalu banyak permintaan dari satu IP: `429` dengan header `Retry-After`.
 
 ## Identitas pemanggil
 
 | Peran | Header |
 |---|---|
 | Pelanggan (tanpa akun) | `X-Client-Id: <UUID>`; buat sekali di browser dengan `crypto.randomUUID()` lalu simpan di localStorage |
-| Admin (sementara, sampai login JWT di Tahap 8) | `Authorization: Bearer <ADMIN_API_KEY>` |
+| Admin | `Authorization: Bearer <token>` dari `POST /auth/login` (berlaku 12 jam) |
 
 ## Ringkasan
 
@@ -18,6 +18,9 @@ Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }
 | GET | `/health` | publik | Server hidup |
 | GET | `/health/db` | publik | Koneksi Supabase (503 bila belum siap) |
 | GET | `/tarif` | publik | Daftar tarif dan batas kelas warna |
+| POST | `/auth/login` | publik | Login admin, `{ username, password }` -> `{ token, berlakuJam }`. Maks. 10 percobaan/menit per IP |
+| GET | `/config` | publik | Info toko + status buka: `{ shop: { name, address, wa, open, close, mode }, isOpen }` |
+| PUT | `/config` | admin | Ubah info toko; `mode`: `auto` (ikut jam WIB), `open`, `closed` |
 | POST | `/orders` | pelanggan | Buat pesanan, terima signed upload URL per berkas |
 | POST | `/orders/:code/upload-url` | pemilik | Signed upload URL baru (bila yang lama kedaluwarsa) |
 | POST | `/orders/:code/upload-selesai` | pemilik | Konfirmasi upload; backend mengecek Storage lalu menganalisis |

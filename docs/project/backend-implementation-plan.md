@@ -85,9 +85,19 @@ Tidak ada commit tanpa izin pemilik repo.
 - `GET /api/orders/:code/status` untuk polling frontend
 - Admin melihat daftar halaman berwarna per berkas
 
-## Tahap 8. Autentikasi
-- Admin: `POST /api/auth/login`, password di-hash (bcrypt), JWT
-- Login pelanggan opsional (Google atau email, kemungkinan lewat Supabase Auth). Pesanan lama milik `client_id` dihubungkan ke akun saat pelanggan login. Dikerjakan setelah alur utama MVP berjalan
+## Tahap 8. Autentikasi admin (selesai, 15 Des 2026)
+- `POST /api/auth/login` -> JWT HS256 (12 jam); password admin disimpan sebagai hash scrypt di `.env` (`ADMIN_PASSWORD_HASH`, dibuat dengan `npm run hash -- "password"`)
+- Menggantikan `ADMIN_API_KEY` sementara; semua endpoint admin memakai `Authorization: Bearer <token>`
+- Pembatas permintaan per IP: login 10/menit, tulis pesanan 20/menit (bisa diubah lewat `.env`)
+- Konfigurasi toko: `GET /api/config` (publik), `PUT /api/config` (admin); tabel `shop_config` (migrasi `001`)
+- Login pelanggan (Google/email) tetap opsional, dikerjakan setelah alur utama MVP berjalan
+
+## Penggabungan backend (15 Des 2026)
+Repo sempat memiliki dua backend: `backend/` dan `backend-tes/` (Ainurrahmahputri, 8 Des, mengikuti `docs/API.md` lama). Disatukan menjadi **`backend/` saja**:
+- Diambil dari `backend-tes`: JWT + hash scrypt (`src/utils/keamanan.js`), pembatas permintaan, skrip `npm run hash`, konfigurasi toko (kunci JSON sama dengan frontend)
+- Tidak diambil (di luar MVP atau sudah diganti): bukti bayar + cek AI, stok, keuangan, QRIS/foto toko, rumus harga A4/F4/A3, upload multipart, kontrak AI `/price`
+- `backend-tes/` dihapus; kodenya tetap ada di riwayat Git (commit `6853736`, PR #2)
+- Frontend perlu disesuaikan ke kontrak `docs/api/endpoint-backend.md`
 
 ## Untuk tim lain
 - Frontend (Ainur): ganti `clientId()` di `frontend/src/api/client.js` dari `Math.random` ke `crypto.randomUUID()`; sesuaikan alur upload ke signed URL dan polling status analisis

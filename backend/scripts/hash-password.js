@@ -1,6 +1,6 @@
 /* Pemakaian: npm run hash -- "passwordmu"
    Hasilnya ditaruh di ADMIN_PASSWORD_HASH (file .env atau variable di Railway). */
-import { hashPassword } from "../src/security.js";
+import { hashPassword } from "../src/utils/keamanan.js";
 
 const pw = process.argv[2];
 if (!pw || pw.length < 8) {

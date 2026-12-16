@@ -122,3 +122,16 @@ grant usage, select on sequence public.order_pages_id_seq to service_role;
 comment on table public.orders      is 'Pesanan cetak. Diakses hanya oleh backend Express (service role).';
 comment on table public.order_files is 'Berkas PDF per pesanan; file asli ada di Storage bucket order-files.';
 comment on table public.order_pages is 'Hasil analisis warna per halaman, agar admin bisa melihat halaman yang berwarna.';
+
+-- ---------- konfigurasi toko (sama dengan migrasi/001_shop_config.sql) ----------
+create table if not exists public.shop_config (
+  id          smallint primary key default 1 check (id = 1),   -- hanya satu baris
+  data        jsonb not null,                                   -- divalidasi backend
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.shop_config enable row level security;
+revoke all on public.shop_config from anon, authenticated;
+grant select, insert, update on public.shop_config to service_role;
+
+comment on table public.shop_config is 'Konfigurasi toko (satu baris). Diakses hanya oleh backend.';
