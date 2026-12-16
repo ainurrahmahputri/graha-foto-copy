@@ -32,7 +32,7 @@ def health_check():
 @app.post("/predict")
 async def predict_document(
     file: UploadFile = File(...),
-    saran: bool = Form(False, description="true: sertakan saran AI (halaman berkas dikirim ke Gemini)"),
+    saran: bool = Form(True, description="Saran AI otomatis disertakan. Isi false untuk mematikannya"),
 ):
     filename = (file.filename or "").lower()
     file_bytes = await file.read()
