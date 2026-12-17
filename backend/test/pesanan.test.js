@@ -319,6 +319,15 @@ test("PATCH /orders/:code: admin mengubah status, catatan, dan harga final", asy
   assert.equal((await api("PATCH", "/orders/GM-000000-ZZZZ", { admin: KUNCI, body: { status: "selesai" } })).status, 404);
 });
 
+test("PATCH /orders/:code: tahap \"belum_selesai\" (tombol Batal selesai di frontend) membuka pesanan lagi", async () => {
+  const o = await pesanLengkap();
+  await api("PATCH", `/orders/${o.code}`, { admin: KUNCI, body: { status: "selesai" } });
+  const r = await api("PATCH", `/orders/${o.code}`, { admin: KUNCI, body: { tahap: "belum_selesai" } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.status, "belum_selesai");
+  assert.equal(r.body.selesaiAt, null);
+});
+
 test("login admin belum dikonfigurasi: endpoint admin membalas 503 dengan petunjuk", async () => {
   const simpan = process.env.JWT_SECRET;
   process.env.JWT_SECRET = "pendek";

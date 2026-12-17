@@ -73,7 +73,10 @@ export function validasiUbahPesanan(body) {
     if (!STATUS_PESANAN.includes(body.status)) throw new ValidasiError(`Status harus salah satu dari: ${STATUS_PESANAN.join(", ")}.`);
     hasil.status = body.status;
   }
-  if ("tahap" in body) {
+  if (body.tahap === "belum_selesai") {
+    // Frontend (live.js) mengirim "Batal selesai" lewat kolom tahap; artinya pesanan dibuka lagi.
+    if (hasil.status === undefined) hasil.status = "belum_selesai";
+  } else if ("tahap" in body) {
     if (body.tahap !== null && !["dikonfirmasi", "dicetak", "siap", "ditolak"].includes(body.tahap)) throw new ValidasiError("Tahap pesanan tidak valid.");
     hasil.tahap = body.tahap;
   }
