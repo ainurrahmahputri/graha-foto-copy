@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, isDemo } from "../../api/client.js";
-import { useApp } from "../../context.jsx";
+import { useApp, MENU_ADMIN } from "../../context.jsx";
 import { hap, flick } from "../../fx/effects.js";
 import Logo from "../ui/Logo.jsx";
 import { AIcon } from "./icons.jsx";
@@ -13,9 +13,10 @@ import PricesTab from "./PricesTab.jsx";
 const TABS = [["orders", "Pesanan"], ["money", "Keuangan"], ["items", "Item & Stok"], ["price", "Harga"], ["set", "Pengaturan"]];
 
 export default function Admin() {
-  const { cfg, view, exitAdmin, toast } = useApp();
+  const { cfg, view, exitAdmin, toast, jalur, nav } = useApp();
   const on = view === "admin";
-  const [tab, setTab] = useState("orders");
+  const tab = jalur.menu || "orders";
+  const setTab = (k) => nav("/admin/" + MENU_ADMIN[k]);
   const [orders, setOrders] = useState([]);
   const [err, setErr] = useState("");
   const [exp, setExp] = useState([]);
