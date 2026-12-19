@@ -10,9 +10,11 @@ Aplikasi pemesanan print untuk toko fotokopi: halaman pelanggan (HP) dan dashboa
 | Backend (tim lain) | Node.js + Express.js |
 | Database | Supabase (PostgreSQL) |
 | Deploy | Vercel (front end), Railway (backend) |
-| AI cek bukti bayar | Python (PyTorch, Pillow, OpenCV), dipanggil oleh Express |
+| AI analisis dokumen/warna | Python (FastAPI, PyTorch, PyMuPDF), dipanggil oleh Express |
 
-Isi repo ini hanya **front end**. Semua data lewat satu file, `src/api/client.js`, yang memanggil REST API Express. Daftar endpoint ada di [`docs/API.md`](docs/API.md).
+Dokumentasi lengkap model dan eksperimen tersedia di [`ai-service/README.md`](ai-service/README.md). Dokumentasi tersebut mencakup dataset, arsitektur `CustomDualHeadCNN`, evaluasi, endpoint `/predict`, autentikasi Bearer, serta saran kualitas berbasis Gemini.
+
+Isi repo ini mencakup **front end, backend, dan layanan AI**. Semua data lewat satu file, `src/api/client.js`, yang memanggil REST API Express. Daftar endpoint ada di [`docs/API.md`](docs/API.md).
 
 ## Menjalankan di VS Code
 
@@ -49,7 +51,7 @@ npm run preview    # coba hasil build
 
 ## Struktur
 
-Root repo berisi `frontend/` (React + Vite), `backend/` (Express, masih kerangka) dan `docs/`.
+Root repo berisi `frontend/` (React + Vite), `backend/` (Express), `ai-service/` (FastAPI/PyTorch), dan `docs/`. Detail implementasi layanan AI tersedia di [`ai-service/README.md`](ai-service/README.md).
 
 ```
 frontend/src/
