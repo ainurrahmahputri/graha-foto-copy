@@ -3,6 +3,8 @@
 -- Jalankan di Supabase: Dashboard > SQL Editor > tempel seluruh isi file ini > Run.
 -- Aman dijalankan ulang pada database kosong. Untuk mengubah skema yang sudah
 -- berisi data, buat file migrasi baru, jangan menjalankan ulang file ini.
+-- Isi file ini sudah mencakup migrasi 001-005. Database BARU cukup menjalankan
+-- file ini (lalu storage.sql); migrasi hanya untuk database yang dibuat lebih dulu.
 --
 -- Prinsip:
 -- - Frontend TIDAK mengakses tabel ini secara langsung. Semua akses lewat
@@ -40,6 +42,9 @@ create table if not exists public.orders (
   rangkap          integer not null default 1 check (rangkap between 1 and 100),
   laminating       boolean not null default false,
   catatan          text check (catatan is null or char_length(catatan) <= 500),
+  jilid            text not null default 'none' check (jilid in ('none', 'staples', 'spiral')),
+  sisi             text not null default '1' check (sisi in ('1', '2')),    -- 1 = satu sisi, 2 = bolak-balik (belum memengaruhi harga)
+  ambil_at         timestamptz,                                            -- jam ambil pilihan pelanggan (migrasi 005)
 
   status_analisis  public.status_analisis not null default 'menunggu_upload',
   pesan_analisis   text,                                                   -- alasan bila status_analisis = 'gagal'
@@ -50,6 +55,10 @@ create table if not exists public.orders (
   versi_tarif      text,
   tarif_simulasi   boolean not null default false,
   harga_final      integer check (harga_final is null or harga_final >= 0), -- opsional: dikonfirmasi admin (menunggu keputusan tim)
+
+  metode_bayar     text check (metode_bayar is null or metode_bayar in ('qris', 'ewallet', 'bank')),  -- migrasi 003
+  bukti_at         timestamptz,                                            -- kapan foto bukti bayar dikirim
+  tahap            text check (tahap is null or tahap in ('dikonfirmasi', 'dicetak', 'siap', 'ditolak')),  -- migrasi 004
 
   status           public.status_pesanan not null default 'belum_selesai',
   catatan_admin    text check (catatan_admin is null or char_length(catatan_admin) <= 500),
@@ -67,6 +76,7 @@ create table if not exists public.orders (
 create index if not exists orders_client_idx  on public.orders (client_id, created_at desc);
 create index if not exists orders_user_idx    on public.orders (user_id, created_at desc) where user_id is not null;
 create index if not exists orders_status_idx  on public.orders (status, created_at desc);
+create index if not exists orders_status_analisis_idx on public.orders (status_analisis, updated_at);
 
 -- ---------- berkas per pesanan ----------
 create table if not exists public.order_files (
@@ -78,6 +88,7 @@ create table if not exists public.order_files (
   ukuran_bytes     integer not null check (ukuran_bytes > 0),
   jumlah_halaman   integer check (jumlah_halaman is null or jumlah_halaman > 0),
   upload_selesai   boolean not null default false,
+  saran            text,                                                   -- saran kualitas dari AI (migrasi 005)
   created_at       timestamptz not null default now(),
   unique (order_id, idx)
 );
@@ -91,6 +102,7 @@ create table if not exists public.order_pages (
   no_halaman       integer not null check (no_halaman >= 1),
   persen_warna     numeric(5, 2) not null check (persen_warna between 0 and 100),
   kelas_warna      smallint not null check (kelas_warna in (0, 10, 30, 70, 100)), -- 0 = hitam putih
+  confidence       numeric(5, 4) check (confidence is null or confidence between 0 and 1), -- keyakinan model
   unique (file_id, no_halaman)
 );
 
@@ -122,3 +134,58 @@ grant usage, select on sequence public.order_pages_id_seq to service_role;
 comment on table public.orders      is 'Pesanan cetak. Diakses hanya oleh backend Express (service role).';
 comment on table public.order_files is 'Berkas PDF per pesanan; file asli ada di Storage bucket order-files.';
 comment on table public.order_pages is 'Hasil analisis warna per halaman, agar admin bisa melihat halaman yang berwarna.';
+
+-- ---------- konfigurasi toko (sama dengan migrasi/001_shop_config.sql) ----------
+create table if not exists public.shop_config (
+  id          smallint primary key default 1 check (id = 1),   -- hanya satu baris
+  data        jsonb not null,                                   -- divalidasi backend
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.shop_config enable row level security;
+revoke all on public.shop_config from anon, authenticated;
+grant select, insert, update on public.shop_config to service_role;
+
+comment on table public.shop_config is 'Konfigurasi toko (satu baris). Diakses hanya oleh backend.';
+
+-- ---------- akun pelanggan, pengeluaran, harga toko, stok (sama dengan migrasi 004 dan 005) ----------
+-- Akun hanya menyimpan client_id milik pelanggan, supaya riwayat pesanan bisa dibuka dari perangkat lain.
+create table if not exists public.akun_pelanggan (
+  no_wa         text primary key,
+  pin_hash      text not null,                                             -- scrypt, PIN tidak pernah disimpan polos
+  client_id     uuid not null unique,
+  gagal         smallint not null default 0,                               -- salah PIN berturut-turut
+  kunci_sampai  timestamptz,                                               -- terkunci sementara setelah 5 kali salah
+  created_at    timestamptz not null default now()
+);
+
+create table if not exists public.pengeluaran (
+  id          uuid primary key default gen_random_uuid(),
+  tanggal     date not null,
+  keterangan  text not null,
+  jumlah      integer not null check (jumlah > 0),                         -- rupiah
+  created_at  timestamptz not null default now()
+);
+
+-- Harga yang diubah admin menimpa tarif.json; satu baris berisi JSON yang divalidasi backend.
+create table if not exists public.harga_toko (
+  id          smallint primary key default 1 check (id = 1),
+  data        jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+create table if not exists public.stok (
+  id          smallint primary key default 1 check (id = 1),
+  data        jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.akun_pelanggan enable row level security;
+alter table public.pengeluaran    enable row level security;
+alter table public.harga_toko     enable row level security;
+alter table public.stok           enable row level security;
+revoke all on public.akun_pelanggan, public.pengeluaran, public.harga_toko, public.stok from anon, authenticated;
+grant select, insert, update, delete on public.akun_pelanggan, public.pengeluaran to service_role;
+grant select, insert, update on public.harga_toko, public.stok to service_role;
+
+notify pgrst, 'reload schema';

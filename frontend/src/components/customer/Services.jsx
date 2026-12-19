@@ -21,7 +21,7 @@ export default function Services() {
   const cards = [
     { k: "bw", art: "bw", small: "Per lembar A4", b: "Hitam putih", s: `Mulai ${rpk(P.bw.A4)}. Cocok untuk tugas dan skripsi.` },
     { k: "color", art: "color", small: "Per lembar A4", b: "Berwarna", s: `Mulai ${rpk(P.color.A4)}. Untuk poster, grafik, dan foto.` },
-    { k: "bind", art: "bind", small: "Jilid", b: "Staples dan spiral", s: `Staples ${rpk(P.bind.staples)}, spiral ${rpk(P.bind.spiral)} per salinan.` },
+    { k: "bind", art: "bind", small: "Jilid", b: "Staples dan spiral", s: `Staples ${rpk(P.bind.staples)}, spiral ${rpk(P.bind.spiral)}.` },
   ];
   return (
     <div className="svc" id="svc">

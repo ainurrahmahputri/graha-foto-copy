@@ -21,9 +21,9 @@ function ProofBody({ o }) {
       <img src={st.url} alt="Bukti" className="block mx-auto max-h-[55vh]" />
       <table className="sum mt-3"><tbody>
         <tr><td>Total pesanan</td><td>{rp(o.total)}</td></tr>
-        <tr><td>Nominal terbaca AI</td><td>{o.ai && o.ai.amount != null ? rp(o.ai.amount) : "—"}</td></tr>
+        {o.ai && <><tr><td>Nominal terbaca AI</td><td>{o.ai && o.ai.amount != null ? rp(o.ai.amount) : "—"}</td></tr>
+        <tr><td>Catatan AI</td><td>{o.ai?.note || "—"}</td></tr></>}
         <tr><td>Metode dipilih</td><td>{(o.payMethod || "").toUpperCase()}</td></tr>
-        <tr><td>Catatan AI</td><td>{o.ai?.note || "—"}</td></tr>
       </tbody></table>
     </>
   );
@@ -31,16 +31,29 @@ function ProofBody({ o }) {
 
 function FilesBody({ o }) {
   const [view, setView] = useState(null); // {loading}|{url,type}|{err}
+  const [det, setDet] = useState(null);
+  useEffect(() => { api.detail?.(o.code).then(setDet).catch(() => {}); }, [o.code]);
   const open = async (i) => {
     setView({ loading: true });
     try { setView(await api.fileUrl(o.code, "f" + i)); } catch { setView({ err: true }); }
   };
   return (
     <>
-      {o.files.map((f, i) => (
-        <div className="frow" key={i}>
-          <div className="nm">{f.name}<small>{f.pages} hlm, {(f.size / 1024).toFixed(0)} KB</small></div>
-          <button className="btn ghost sm" onClick={() => open(i)}>Buka</button>
+      {(det || o).files.map((f, i) => (
+        <div key={i}>
+          <div className="frow">
+            <div className="nm">{f.name}<small>{f.pages} hlm, {(f.size / 1024).toFixed(0)} KB</small></div>
+            {f.ada === false ? <small>File sudah dihapus</small> : <button className="btn ghost sm" onClick={() => open(i)}>Buka</button>}
+          </div>
+          {f.halaman?.length > 0 && (
+            <div className="halwarna">
+              {f.halaman.map((h) => (
+                <span key={h.no} className={(h.kelasWarna ? "w" : "") + (h.perluDicek ? " cek" : "")} title={h.perluDicek ? "AI kurang yakin, periksa halaman ini" : ""}>
+                  {h.no} · {h.kelasWarna ? `warna ${h.kelasWarna}%` : "hitam putih"}{h.perluDicek ? " · cek" : ""}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       <div className="mt-3">

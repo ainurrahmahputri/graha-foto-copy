@@ -5,7 +5,7 @@
              npm run uji:upload -- --hapus  (data uji dihapus lagi setelah selesai)
 
   Skrip ini meniru frontend: membuat pesanan, mengunggah PDF lewat signed URL,
-  mengonfirmasi upload, lalu (bila ADMIN_API_KEY ada) mengunduh ulang sebagai admin.
+  mengonfirmasi upload, lalu (bila ADMIN_PASSWORD diisi di terminal) login dan mengunduh ulang sebagai admin.
 */
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
@@ -38,8 +38,10 @@ async function main() {
   // Frontend memakai publishable/anon key; skrip ini memakai key dari .env karena berjalan di laptop sendiri.
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 
-  langkah(1, "Cek server dan database");
-  console.log("   ", (await api("GET", "/health/db")).database);
+  langkah(1, "Cek server, database, dan layanan analisis");
+  console.log("    database:", (await api("GET", "/health/db")).database);
+  const ai = await fetch(`${BASE}/health/ai`).then((r) => r.json());
+  console.log(`    analisis: mode ${ai.mode}${ai.mode === "ai" ? `, layanan ${ai.status}${ai.model ? ` (${ai.model})` : ""}` : " (bukan model sungguhan)"}`);
 
   langkah(2, "Buat pesanan (status menunggu_upload + signed upload URL)");
   const o = await api("POST", "/orders", {
@@ -59,21 +61,38 @@ async function main() {
     console.log(`    ✓ ${u.path}`);
   }
 
-  langkah(5, "Konfirmasi upload -> backend mengecek Storage lalu menganalisis");
+  langkah(5, "Konfirmasi upload -> backend mengecek Storage, analisis berjalan di latar belakang");
   const k = await api("POST", `/orders/${o.code}/upload-selesai`);
-  console.log(`    status ${k.statusAnalisis}, upload selesai: ${k.berkas.every((b) => b.uploadSelesai)}, harga Rp${k.harga?.estimasi}`);
+  console.log(`    status ${k.statusAnalisis}, upload selesai: ${k.berkas.every((b) => b.uploadSelesai)}`);
 
-  if (process.env.ADMIN_API_KEY) {
-    langkah(6, "Admin mengunduh berkas lewat signed URL");
-    const d = await api("GET", `/orders/${o.code}/berkas/0`, undefined, { Authorization: `Bearer ${process.env.ADMIN_API_KEY}` });
+  langkah(6, "Polling GET /orders/:code/status sampai analisis selesai");
+  const mulai = Date.now();
+  let st;
+  do {
+    await new Promise((r) => setTimeout(r, 1500));
+    st = await api("GET", `/orders/${o.code}/status`);
+    process.stdout.write(`    ${((Date.now() - mulai) / 1000).toFixed(1)} dtk: ${st.statusAnalisis}\n`);
+  } while (!st.selesai && Date.now() - mulai < 180_000);
+  if (st.statusAnalisis === "siap") {
+    const d = await api("GET", `/orders/${o.code}`);
+    console.log(`    ✓ siap: ${d.totalHalaman} halaman, harga Rp${d.harga.estimasi}`);
+    for (const h of d.berkas[0].halaman) console.log(`      halaman ${h.no}: ${h.persenWarna}% -> kelas ${h.kelasWarna}`);
+  } else {
+    console.log(`    ✗ ${st.statusAnalisis}: ${st.pesanAnalisis ?? "belum selesai setelah 3 menit"}`);
+  }
+
+  if (process.env.ADMIN_PASSWORD) {
+    langkah(7, "Admin login, lalu mengunduh berkas lewat signed URL");
+    const { token } = await api("POST", "/auth/login", { username: process.env.ADMIN_USER || "admin", password: process.env.ADMIN_PASSWORD });
+    const d = await api("GET", `/orders/${o.code}/berkas/0`, undefined, { Authorization: `Bearer ${token}` });
     const unduhan = Buffer.from(await (await fetch(d.url)).arrayBuffer());
     console.log(unduhan.equals(isiPdf) ? `    ✓ isi berkas sama persis (${unduhan.length} byte)` : "    ✗ isi berkas BERBEDA");
   } else {
-    console.log("\n(lewati langkah 6: ADMIN_API_KEY belum diisi)");
+    console.log('\n(lewati langkah 7: isi password admin dulu di terminal, mis. PowerShell: $env:ADMIN_PASSWORD="passwordmu"; npm run uji:upload)');
   }
 
   if (HAPUS) {
-    langkah(7, "Menghapus data uji");
+    langkah(8, "Menghapus data uji");
     await supabase.storage.from(BUCKET).remove(o.upload.map((u) => u.path));
     await supabase.from("orders").delete().eq("code", o.code);
     console.log("    ✓ dihapus");
@@ -84,7 +103,7 @@ async function main() {
 
 // exitCode (bukan process.exit) agar Node di Windows menutup koneksi dengan rapi.
 main().catch((e) => {
-  console.error("\n✗ GAGAL:", e.message);
+  console.error("\n✗ GAGAL:", e.message, e.cause?.code ? `(${e.cause.code})` : "");
   if (/-> 500/.test(e.message)) console.error("  Lihat pesan error lengkap di terminal yang menjalankan `npm run dev`.");
   process.exitCode = 1;
 });

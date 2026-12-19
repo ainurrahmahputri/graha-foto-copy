@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../../api/client.js";
-import { useApp } from "../../context.jsx";
+import { api, isDemo } from "../../api/client.js";
+import { useApp, MENU_ADMIN } from "../../context.jsx";
 import { hap, flick } from "../../fx/effects.js";
 import Logo from "../ui/Logo.jsx";
 import { AIcon } from "./icons.jsx";
@@ -8,13 +8,15 @@ import OrdersTab from "./OrdersTab.jsx";
 import MoneyTab from "./MoneyTab.jsx";
 import ItemsTab from "./ItemsTab.jsx";
 import SettingsTab from "./SettingsTab.jsx";
+import PricesTab from "./PricesTab.jsx";
 
-const TABS = [["orders", "Pesanan"], ["money", "Keuangan"], ["items", "Item & Stok"], ["set", "Pengaturan"]];
+const TABS = [["orders", "Pesanan"], ["money", "Keuangan"], ["items", "Item & Stok"], ["price", "Harga"], ["set", "Pengaturan"]];
 
 export default function Admin() {
-  const { cfg, view, exitAdmin, toast } = useApp();
+  const { cfg, view, exitAdmin, toast, jalur, nav } = useApp();
   const on = view === "admin";
-  const [tab, setTab] = useState("orders");
+  const tab = jalur.menu || "orders";
+  const setTab = (k) => nav("/admin/" + MENU_ADMIN[k]);
   const [orders, setOrders] = useState([]);
   const [err, setErr] = useState("");
   const [exp, setExp] = useState([]);
@@ -70,7 +72,7 @@ export default function Admin() {
         <aside className="side">
           <div className="sbrand"><Logo /><div><b>{cfg.name}</b><small>Dashboard admin</small></div></div>
           <nav id="atabs">
-            {TABS.map(([k, l]) => (
+            {TABS.filter(([k]) => !isDemo || k !== "price").map(([k, l]) => (
               <button key={k} ref={k === "orders" ? ordBtn : null} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
                 <AIcon k={k} /><span>{l}{k === "orders" && pend ? ` (${pend})` : ""}</span>
               </button>
@@ -83,6 +85,7 @@ export default function Admin() {
           {tab === "orders" && <OrdersTab orders={orders} err={err} refresh={refreshOrders} newRows={newRows} />}
           {tab === "money" && <MoneyTab orders={orders} exp={exp} refreshExp={refreshExp} />}
           {tab === "items" && <ItemsTab inv={inv} setInv={setInv} />}
+          {tab === "price" && <PricesTab />}
           {tab === "set" && <SettingsTab />}
         </main>
       </div>

@@ -5,6 +5,10 @@ import { pdfPages } from "../../lib/files.js";
 import { nudge } from "../../fx/effects.js";
 import PageTitle from "../ui/PageTitle.jsx";
 import { useBar } from "./PayBar.jsx";
+import { isDemo } from "../../api/client.js";
+import { SIZES } from "../../lib/config.js";
+import { bacaHalaman } from "../../lib/halaman.js";
+import { batasJam } from "../../lib/jam.js";
 
 let fid = 0;
 const UP_ICON = (s) => (
@@ -24,7 +28,9 @@ export default function Step1() {
   const addFiles = async (list) => {
     const fresh = [];
     for (const f of list) {
-      if (f.size > 2.5 * 1024 * 1024 && !f.type.startsWith("image/")) { toast(`${f.name} terlalu besar (maks. 2,5 MB)`); continue; }
+      if (!isDemo && !/\.pdf$/i.test(f.name)) { toast(`${f.name} bukan PDF`); continue; }
+      if (!isDemo && f.size > 10 * 1024 * 1024) { toast(`${f.name} terlalu besar (maks. 10 MB)`); continue; }
+      if (isDemo && f.size > 2.5 * 1024 * 1024 && !f.type.startsWith("image/")) { toast(`${f.name} terlalu besar (maks. 2,5 MB)`); continue; }
       const isPdf = /\.pdf$/i.test(f.name);
       fresh.push({ id: ++fid, file: f, name: f.name, size: f.size, pages: isPdf ? await pdfPages(f) : 1, auto: isPdf, img: f.type.startsWith("image/"), fresh: true });
     }
@@ -47,13 +53,26 @@ export default function Step1() {
   const setCopies = (v) => patchDraft({ copies: Math.max(1, Math.min(500, v)) });
   const step = (d) => { setCopies(draft.copies + d); setBump(true); setTimeout(() => setBump(false), 350); };
 
-  const ok = draft.files.length > 0 && draft.name.trim().length > 1;
+  const rangeErr = (f) => { if (isDemo || !f.range?.trim()) return null; try { bacaHalaman(f.range, f.auto ? Math.max(f.pages, 300) : 300); return null; } catch (e) { return e.message; } };
+  const rangeInfo = (f) => {
+    if (!f.range?.trim()) return null;
+    const e = rangeErr(f);
+    return <small className="block mt-1.5" style={{ color: e ? "#b3261e" : "var(--muted)" }}>{e || `${bacaHalaman(f.range, 9999).length} halaman dipilih`}</small>;
+  };
+  const batas = isDemo ? null : batasJam(cfg, draft.pickup);
+  const jamOk = isDemo || (!!batas && !!draft.jam && draft.jam >= batas.min && draft.jam <= batas.max);
+  const jamInfo = batas && `Pilih antara ${batas.min.replace(":", ".")} dan ${batas.max.replace(":", ".")}`;
+  const waOk = isDemo || /^\+?[0-9]{8,15}$/.test(draft.wa.replace(/[\s-]/g, ""));
+  const ok = draft.files.length > 0 && draft.name.trim().length > 1 && waOk && jamOk && !draft.files.some(rangeErr);
   useBar({
     label: calc.pages ? `${calc.pages} hlm × ${draft.copies} salinan` : "Estimasi total",
     amount: calc.total, text: "Lanjut", disabled: !ok, onNext: () => goTab(2),
     onDisabled: () => {
       if (!draft.files.length) nudge(dropCard.current, "Pilih file yang mau dicetak dulu", false, toast);
-      else nudge(nameEl.current, "Isi nama pemesan dulu", true, toast);
+      else if (draft.name.trim().length < 2) nudge(nameEl.current, "Isi nama pemesan dulu", true, toast);
+      else if (draft.files.some(rangeErr)) toast(draft.files.map(rangeErr).find(Boolean));
+      else if (!jamOk) toast(batas ? (draft.jam ? jamInfo : "Isi jam ambil dulu") : "Toko sudah mau tutup. Pilih ambil besok");
+      else toast("Isi nomor WhatsApp dulu, contoh 081234567890");
     },
   });
 
@@ -69,23 +88,31 @@ export default function Step1() {
     <>
       <PageTitle step="Langkah 1 · Berkas" a="Unggah" b="berkasmu" art="send" />
       <div className="card" ref={dropCard}>
-        <h3>Berkas</h3><p className="sub">PDF, Word, atau gambar. Maksimal 2,5 MB per file.</p>
+        <h3>Berkas</h3><p className="sub">{isDemo ? "PDF, Word, atau gambar. Maksimal 2,5 MB per file." : "PDF saja. Maksimal 10 MB per file."}</p>
         <label className={"drop" + (over ? " over" : "")}
           onDragEnter={(e) => { e.preventDefault(); setOver(true); }} onDragOver={(e) => { e.preventDefault(); setOver(true); }}
           onDragLeave={(e) => { e.preventDefault(); setOver(false); }}
           onDrop={(e) => { e.preventDefault(); setOver(false); addFiles([...e.dataTransfer.files]); }}>
-          <input type="file" multiple hidden accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt"
+          <input type="file" multiple hidden accept={isDemo ? ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt" : ".pdf,application/pdf"}
             onChange={(e) => { addFiles([...e.target.files]); e.target.value = ""; }} />
           {UP_ICON(34)}
-          <b>Pilih file atau seret ke sini</b><small>Jumlah halaman PDF dihitung otomatis</small>
+          <b>Pilih file</b>
         </label>
         <div>
           {draft.files.map((f) => (
-            <div key={f.id} className={"frow" + (f.fresh ? " fin" : "") + (leaving.has(f.id) ? " fout" : "")}>
+            <div key={f.id}>
+            <div className={"frow" + (f.fresh ? " fin" : "") + (leaving.has(f.id) ? " fout" : "")}>
               <div className="nm">{f.name}<small>{(f.size / 1024).toFixed(0)} KB{f.auto ? ", halaman terdeteksi" : ", isi jumlah halaman"}</small></div>
               <input type="number" min="1" value={f.pages} onChange={(e) => setPages(f.id, e.target.value)} />
               <small>hlm</small>
               <button className="x" onClick={() => remove(f.id)}>&times;</button>
+            </div>
+            {!isDemo && !leaving.has(f.id) && <div className="grp mt-2 mb-3">
+              <label className="lbl">Halaman yang mau diprint</label>
+              <input className="inp" placeholder="Kosongkan = semua. Contoh: 1-3, 5" value={f.range || ""}
+                onChange={(e) => { setOrder(null); patchDraft({ files: draft.files.map((x) => (x.id === f.id ? { ...x, range: e.target.value } : x)) }, true); }} />
+              {rangeInfo(f)}
+            </div>}
             </div>
           ))}
         </div>
@@ -93,11 +120,11 @@ export default function Step1() {
 
       <div className="card">
         <h3>Opsi cetak</h3>
-        <div className="grp"><label>Warna</label>{opts("color", [["bw", "Hitam Putih"], ["color", "Berwarna"]])}</div>
-        <div className="grp"><label>Ukuran kertas</label>{opts("size", [["A4", "A4"], ["F4", "F4 / Folio"], ["A3", "A3"]])}</div>
+        {isDemo && <div className="grp"><label>Warna</label>{opts("color", [["bw", "Hitam Putih"], ["color", "Berwarna"]])}</div>}
+        <div className="grp"><label>Ukuran kertas</label>{opts("size", SIZES.map((s) => [s, s === "F4" ? "F4 / Folio" : s]))}</div>
         <div className="grp"><label>Sisi</label>{opts("sides", [["1", "Satu sisi"], ["2", "Bolak-balik"]])}</div>
         <div className="grp"><label>Jilid</label>
-          {opts("bind", [["none", "Tanpa jilid"], ["staples", "Staples", "+" + rp(P.bind.staples)], ["spiral", "Spiral", "+" + rp(P.bind.spiral)]])}
+          {opts("bind", [["none", "Tanpa jilid"], ["staples", "Staples", P.bind.staples > 0 && "+" + rp(P.bind.staples)], ["spiral", "Spiral", P.bind.spiral > 0 && "+" + rp(P.bind.spiral)]])}
         </div>
         <div className="grp"><label>Jumlah salinan</label>
           <div className="step">
@@ -106,24 +133,31 @@ export default function Step1() {
             <button onClick={() => step(1)}>+</button>
           </div>
         </div>
+        {!isDemo && <div className="grp"><label>Laminating</label>{opts("laminating", [[false, "Tidak"], [true, "Ya", cfg.laminating > 0 && "+" + rp(cfg.laminating) + " / lembar"]])}</div>}
       </div>
 
       <div className="card">
-        <h3>Pengambilan</h3><p className="sub">Mau ambil kapan?</p>
+        <h3>Pengambilan</h3>
         <div className="opts">
           <button className={"opt" + (draft.pickup === "today" ? " on" : "")} onClick={() => patchDraft({ pickup: "today" })}>Ambil hari ini<small>{dayLabel(0)}</small></button>
           <button className={"opt" + (draft.pickup === "tomorrow" ? " on" : "")} onClick={() => patchDraft({ pickup: "tomorrow" })}>Ambil besok<small>{dayLabel(1)}</small></button>
         </div>
+        {!isDemo && (batas ? (
+          <div className="grp mt-3"><label htmlFor="jamAmbil">Jam</label>
+            <input className="jam" id="jamAmbil" type="time" min={batas.min} max={batas.max} value={draft.jam} aria-invalid={!!draft.jam && !jamOk} onChange={(e) => patchDraft({ jam: e.target.value })} />
+            <small className={"jaminfo" + (draft.jam && !jamOk ? " salah" : "")}>{jamInfo}</small>
+          </div>
+        ) : <div className="note">Toko sudah mau tutup. Pilih ambil besok.</div>)}
       </div>
 
       <div className="card">
         <h3>Data pemesan</h3>
         <div className="grp"><label className="lbl">Nama</label>
           <input className="inp" ref={nameEl} placeholder="Nama lengkap" value={draft.name} onChange={(e) => patchDraft({ name: e.target.value })} /></div>
-        <div className="grp"><label className="lbl">No. WhatsApp (opsional)</label>
+        <div className="grp"><label className="lbl">No. WhatsApp{isDemo && " (opsional)"}</label>
           <input className="inp" inputMode="tel" placeholder="08xxxxxxxxxx" value={draft.wa} onChange={(e) => patchDraft({ wa: e.target.value }, true)} /></div>
         <div className="grp"><label className="lbl">Catatan</label>
-          <input className="inp" placeholder="Contoh: halaman 1-10 saja" value={draft.note} onChange={(e) => patchDraft({ note: e.target.value }, true)} /></div>
+          <input className="inp" placeholder={isDemo ? "Contoh: halaman 1-10 saja" : "Contoh: cover pakai kertas tebal"} value={draft.note} onChange={(e) => patchDraft({ note: e.target.value }, true)} /></div>
       </div>
     </>
   );
