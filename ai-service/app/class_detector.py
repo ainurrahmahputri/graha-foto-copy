@@ -103,6 +103,8 @@ class ColorTariffDetector:
         rincian = []
 
         try:
+            if len(doc) > 300:
+                raise ValueError("PDF terlalu panjang. Maksimal 300 halaman.")
             for idx, page in enumerate(doc):
                 pix = page.get_pixmap(dpi=dpi)
                 pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)

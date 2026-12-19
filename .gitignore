@@ -7,3 +7,5 @@ __pycache__/
 *.py[cod]
 # Dataset dan arsip besar (jangan di-commit; GitHub menolak file > 100 MB)
 *.zip
+*.dockerignore
+*.env.example
