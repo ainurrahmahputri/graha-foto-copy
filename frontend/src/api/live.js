@@ -129,6 +129,11 @@ export function buatLiveApi(http) {
       return { url: URL.createObjectURL(blob), type: blob.type };
     },
 
+    /* Chatbot FAQ (backend meneruskan ke ai-service /chat; kunci tidak pernah sampai ke browser) */
+    chatKirim: (pesan) => http("POST", "/chat", { pesan }),
+    async chatRiwayat() { return (await http("GET", "/chat/riwayat")).pesan; },
+    chatHapus: () => http("DELETE", "/chat/riwayat"),
+
     akunDaftar: (noWa, pin) => http("POST", "/akun/daftar", { noWa, pin }),
     akunMasuk: (noWa, pin) => http("POST", "/akun/masuk", { noWa, pin }),
 

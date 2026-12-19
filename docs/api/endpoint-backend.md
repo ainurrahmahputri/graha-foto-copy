@@ -37,6 +37,9 @@ Error selalu berbentuk `{ "message": "teks yang boleh ditampilkan ke pengguna" }
 | PATCH | `/orders/:code` | admin | Ubah `status`, `tahap`, `catatanAdmin`, `hargaFinal` |
 | GET | `/orders/:code/berkas/:idx` | admin | Signed URL unduhan PDF (berlaku 5 menit) |
 | POST | `/orders/:code/analisis-ulang` | admin | Jadwalkan ulang analisis pesanan berstatus `gagal` (`202`; `409` bila bukan `gagal`) |
+| POST | `/chat` | publik | Chatbot FAQ (harga, jam buka, cara pesan). Body `{ pesan }` (1-500 karakter) -> `{ jawaban, intent, sumber }`. Maks. 10 pertanyaan/menit per IP. Error: `400` pesan tidak valid, `429` terlalu banyak / kuota harian habis, `503` layanan chatbot tidak tersedia |
+| GET | `/chat/riwayat` | pelanggan | Riwayat chatbot milik `X-Client-Id` (maks. 50 terbaru, terlama dulu): `{ pesan: [{ id, peran: "user"\|"bot", isi, intent, sumber, waktu }] }` |
+| DELETE | `/chat/riwayat` | pelanggan | Hapus riwayat chatbot milik `X-Client-Id` (`204`) |
 | POST | `/akun/daftar` | pelanggan | Daftar akun (nomor WA + PIN 6 angka), mengikat `X-Client-Id` ke akun |
 | POST | `/akun/masuk` | publik | Masuk dari perangkat lain; mengembalikan `clientId` lama supaya riwayat pesanan terbuka |
 | POST | `/akun/reset` | admin | Pasang PIN baru untuk pelanggan yang lupa PIN |
@@ -228,3 +231,25 @@ Harga hitam putih adalah `bw_harga` rupiah untuk setiap `bw_per_lembar` lembar; 
 PDF pesanan yang sudah `selesai` lebih dari 30 hari bisa dihapus untuk menghemat Storage. Pesanan dan hasil analisisnya tetap ada; hanya berkas PDF-nya yang hilang (`uploadSelesai` menjadi `false`).
 - `GET /perawatan/file-lama` -> `{ "jumlah": 12, "hari": 30 }`
 - `POST /perawatan/file-lama` (body `{}`) -> `{ "terhapus": 12 }`
+
+## Chatbot (POST /chat)
+
+Backend meneruskan pertanyaan ke `POST {AI_URL}/chat` di ai-service (RAG dari folder `ai-service/knowledge`, dijawab Gemini). Kunci Gemini dan `AI_API_KEY` hanya ada di server; frontend cukup memanggil `/api/chat`.
+
+```
+POST /api/chat
+{ "pesan": "Berapa harga print hitam putih?" }
+
+200 { "jawaban": "Tarif A4 hitam putih mulai Rp334 per halaman. ...", "intent": "tarif", "sumber": ["01_tarif_dan_pembulatan.md"] }
+400 { "message": "Pesan tidak boleh kosong." }
+429 { "message": "Terlalu banyak pertanyaan. Coba lagi dalam 1 menit." }
+503 { "message": "Chatbot sedang tidak tersedia. Silakan hubungi admin toko lewat WhatsApp." }
+```
+
+- Chatbot hanya menjawab FAQ. Status pesanan tidak dijawab chatbot; pelanggan memakai menu "Cek pesananku".
+- Bila header `X-Client-Id` valid, pertanyaan dan jawaban disimpan di tabel `chat_messages` (maks. 200 pesan terbaru per perangkat, tanpa isi dokumen). Gagal menyimpan tidak menggagalkan jawaban. Tanpa header, pertanyaan tetap dijawab tetapi tidak disimpan. Riwayat hanya bisa dibuka oleh perangkat pemiliknya.
+- ai-service menerima satu field `pesan` saja, jadi chatbot tidak punya memori percakapan antar-pertanyaan; riwayat hanya untuk ditampilkan.
+- Field `intent`: `tanya_produk_tarif`, `pemesanan_upload`, `cek_status_pesanan`, `keluhan_revisi`, `di_luar_konteks`.
+- Tanpa `AI_URL` (mode tiruan) endpoint membalas `503` "Chatbot belum diaktifkan di server ini."
+- Pengaturan `.env`: `BATAS_CHAT_PER_MENIT` (bawaan 10), `AI_TIMEOUT_CHAT_MS` (bawaan 20000). Chat tidak diulang otomatis.
+- ai-service wajib punya variabel `AI_API_KEY` yang sama dengan `AI_API_KEY` di backend; tanpa itu `/chat` dan `/predict` menjawab `401`.

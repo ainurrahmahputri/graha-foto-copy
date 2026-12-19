@@ -39,6 +39,10 @@ function settle() {
 
 export const demoApi = {
   isDemo: true,
+  /* Chatbot butuh server dan layanan AI sungguhan; demo tidak memalsukan jawaban. */
+  async chatKirim() { throw Object.assign(new Error("Chatbot hanya aktif saat website terhubung ke server."), { status: 503 }); },
+  async chatRiwayat() { return []; },
+  async chatHapus() { return null; },
   async login(username, password) {
     await sleep(150);
     if (username === ADMIN.username && password === ADMIN.password) return { token: "demo-admin" };

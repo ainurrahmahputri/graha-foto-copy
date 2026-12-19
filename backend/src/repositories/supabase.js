@@ -4,6 +4,7 @@
 */
 import { getSupabase } from "../config/supabase.js";
 
+export const BATAS_RIWAYAT_CHAT = 200;
 const KOLOM_BERKAS = "id, idx, nama_asli, storage_path, ukuran_bytes, jumlah_halaman, upload_selesai, saran";
 
 export class RepoError extends Error {
@@ -109,6 +110,20 @@ export function buatRepoSupabase(db = getSupabase()) {
     },
     async updateAkun(noWa, patch) {
       cek(await db.from("akun_pelanggan").update(patch).eq("no_wa", noWa));
+    },
+    // Riwayat chatbot per perangkat. Dipangkas ke BATAS_RIWAYAT_CHAT pesan terbaru agar tabel tidak membengkak.
+    async insertChat(rows) {
+      cek(await db.from("chat_messages").insert(rows));
+      const klien = rows[0].client_id;
+      const { data } = await db.from("chat_messages").select("id").eq("client_id", klien).order("id", { ascending: false }).range(BATAS_RIWAYAT_CHAT, BATAS_RIWAYAT_CHAT);
+      if (data?.[0]) await db.from("chat_messages").delete().eq("client_id", klien).lte("id", data[0].id);
+    },
+    async listChat(clientId, limit) {
+      const data = cek(await db.from("chat_messages").select("id, peran, isi, intent, sumber, created_at").eq("client_id", clientId).order("id", { ascending: false }).limit(limit));
+      return data.reverse();
+    },
+    async deleteChat(clientId) {
+      cek(await db.from("chat_messages").delete().eq("client_id", clientId));
     },
     async list({ status, limit, offset }) {
       let q = db.from("orders").select(`*, order_files(${KOLOM_BERKAS})`, { count: "exact" });

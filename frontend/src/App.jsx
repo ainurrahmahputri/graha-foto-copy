@@ -9,6 +9,7 @@ import Admin from "./components/admin/Admin.jsx";
 import LoginModal from "./components/admin/LoginModal.jsx";
 import ViewModal from "./components/admin/ViewModal.jsx";
 import RoleSwitch from "./components/admin/RoleSwitch.jsx";
+import Chatbot from "./components/customer/Chatbot.jsx";
 
 function Shell() {
   const { view, toastMsg } = useApp();
@@ -25,6 +26,7 @@ function Shell() {
           </section>
           <Landing />
           <CustomerApp />
+          <Chatbot />
         </div>
       </div>
       <Admin />
