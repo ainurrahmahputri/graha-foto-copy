@@ -10,6 +10,16 @@ Pada pemesanan jarak jauh, pelanggan dan admin perlu memperkirakan tarif cetak d
 
 Eksperimen menggunakan dataset internal sintetis/contoh yang dikurasi tim, bukan dokumen atau data pribadi pelanggan asli. Notebook mengambil sampel seimbang sebanyak 5.000 gambar dari kumpulan yang tersedia, dengan pemisahan grup tanpa kebocoran `id_grup` antar-split. Notebook mencatat kategori sumber sebanyak 2.635 `augmented`, 2.114 `synthetic`, dan 251 `original`. Notebook tidak menjelaskan lebih lanjut arti label sumber `original`; label tersebut tidak digunakan di sini untuk menyimpulkan bahwa data berasal dari pelanggan.
 
+### Alasan Penggunaan Sampel 5.000 dari 20.000 Gambar
+
+Pengurangan dari 20.000 gambar menjadi 5.000 dilakukan sebagai keputusan eksperimen yang terkontrol, bukan sebagai kesimpulan bahwa 5.000 adalah jumlah optimal. Alasan utamanya sebagai berikut:
+
+- **Keterbatasan sumber daya pelatihan.** Lingkungan eksperimen menggunakan GPU Colab dan gambar berukuran `384 × 384`, batch size 32, serta pelatihan berulang untuk beberapa konfigurasi model dan 20 epoch pada model utama. Sampel 5.000 memperkecil jumlah iterasi per epoch, waktu eksekusi, penggunaan memori, dan risiko sesi Colab berhenti sebelum seluruh percobaan selesai.
+- **Penyetaraan lima kelas tarif.** Tiap kelas memiliki 1.000 gambar dengan pembagian 700/150/150 untuk train/validasi/test. Desain ini mencegah model lebih mudah belajar hanya karena salah satu kelas memiliki jumlah gambar jauh lebih besar.
+- **Mengurangi ketergantungan pada data berulang atau turunan.** Pengambilan sampel mempertahankan proporsi sumber `augmented`, `synthetic`, dan `original` secara relatif sambil membatasi ukuran data yang dilatih. Keputusan ini juga membantu eksperimen lebih cepat menemukan konfigurasi arsitektur dasar sebelum mempertimbangkan penggunaan data tambahan.
+
+Catatan: 5.000 gambar perlu dipahami sebagai subset praktis untuk tahap eksperimen awal. Hasil pada data nyata dapat membutuhkan sampling ulang, penambahan data yang lebih beragam, validasi lintas grup tambahan, atau pelatihan ulang.
+
 | Kelas tarif | Train | Validasi | Test | Total |
 |---:|---:|---:|---:|---:|
 | 0 | 700 | 150 | 150 | 1.000 |
@@ -33,7 +43,7 @@ Library utama layanan:
 | `uvicorn` | Menjalankan aplikasi ASGI FastAPI. |
 | `python-multipart` | Memproses upload `multipart/form-data` pada endpoint prediksi. |
 
-`pydantic` digunakan langsung oleh aplikasi, tetapi saat ini tidak tercantum sebagai dependensi tersendiri di `requirements.txt`; dependensi ini tersedia melalui dependensi FastAPI. Notebook juga menggunakan sejumlah library eksperimen/evaluasi yang tidak diperlukan untuk menjalankan API.
+`pydantic` tercantum secara eksplisit di `requirements.txt` dan digunakan untuk response endpoint serta structured output Gemini. Notebook juga menggunakan sejumlah library eksperimen/evaluasi yang tidak diperlukan untuk menjalankan API.
 
 ## Preprocessing dan Arsitektur Computer Vision
 
@@ -57,6 +67,21 @@ Tabel berikut berasal dari output evaluasi test pada notebook, dengan 750 gambar
 | `CustomDualHeadCNN` 5-blok (`best_custom_5block.pth`) | Scratch, `lr=1e-3`, 20 epoch | **97,20%** | **0,9719** | **1,3716%** | **6,51 MB** |
 | `CustomDualHeadCNN` 5-blok tuned (`best_custom_5block_tuned.pth`) | Scratch, `lr=5e-4`, warmup, dropout 0,3 | 96,13% | 0,9612 | 2,8292% | 6,51 MB |
 
+Evaluasi 5-block dihitung ulang langsung dari `notebooks/hasil_evaluasi_test_from_scratch.csv`:
+
+| Sumber data test | Jumlah | Akurasi 5-block |
+|---|---:|---:|
+| `original` | 38 | 89,47% |
+| `augmented` | 404 | 97,52% |
+| `synthetic` | 308 | 97,73% |
+| **Total** | **750** | **97,20%** |
+
+Konsistensi kepala regresi dan klasifikasi dihitung dengan mengubah `pred_5block_pct` ke kelas melalui ambang `<= 0.05% → 0`, `<= 10% → 10`, `<= 30% → 30`, `<= 70% → 70`, dan `> 70% → 100`. Pada CSV saat ini, kelas hasil pemetaan persen cocok dengan `pred_5block_cls` pada 587 dari 750 baris (**78,27%**), sehingga 163 baris bertentangan. Angka ini berbeda dari catatan lama pada kontrak API yang menyebut 81,6% konsisten dan 138 ketidaksesuaian. Pembeda tersebut perlu diperhatikan: kontrak lama adalah catatan lama, sedangkan penghitungan terbaru dilakukan langsung dari CSV test yang tersedia.
+
+### Catatan resolusi PDF
+
+Pelayanan produksi merender halaman pada `dpi=72` dalam `app/class_detector.py`. Sementara itu, cell 17 pada `Eksperimen_model2.ipynb` menggunakan `page.get_pixmap(dpi=150)` saat evaluasi/uji PDF. Perbedaan resolusi dapat memengaruhi kualitas visual dan hasil saran, sehingga nilai 72 DPI pada layanan harus dipertimbangkan bila dibandingkan dengan evaluasi notebook pada 150 DPI.
+
 ### Visualisasi Hasil Eksperimen
 
 Grafik berikut merangkum kurva MAE dan Macro F1 validasi per epoch, akurasi pada test set, serta confusion matrix ketiga konfigurasi CNN.
@@ -76,10 +101,31 @@ Penyetelan model 5-blok mengubah konfigurasi optimizer dan regularisasi (learnin
 1. **Pemeriksaan aturan (`periksa_aturan`)** mendeteksi gambar beresolusi rendah (di bawah 150 DPI), halaman PDF kosong, teks kecil (median ukuran teks di bawah 6 pt), dan ukuran halaman PDF yang tidak seragam. Untuk gambar tunggal, layanan juga memeriksa resolusi gambar.
 2. **Analisis visual dengan Gemini** memilih paling banyak enam halaman untuk dikirim sebagai gambar beresolusi terbatas. Gemini diminta memeriksa hal seperti gambar/tulisan buram, miring, terpotong, terlalu gelap atau pucat, bayangan, dan orientasi halaman. Hasil divalidasi sebagai JSON menggunakan skema Pydantic `JawabanAI`.
 3. **Saran hemat warna** menggunakan hasil klasifikasi warna per halaman sebagai petunjuk. Gemini dapat menandai halaman berwarna yang tampak hanya memakai warna dekoratif dan masih jelas jika dicetak hitam putih; sistem hanya menyertakan saran hemat jika halaman tersebut termasuk halaman yang dilihat Gemini.
-4. **Mitigasi prompt injection** dicantumkan dalam `system_instruction`: teks dokumen diperlakukan sebagai data, bukan instruksi, dan model dibatasi untuk menilai kualitas cetak, bukan isi/topik dokumen. Ini merupakan mitigasi berbasis instruksi model, bukan jaminan keamanan terhadap semua bentuk prompt injection.
-5. **Keandalan** mencakup kuota maksimum 400 permintaan per hari, maksimum enam gambar halaman per panggilan, timeout 20 detik, dan hingga tiga percobaan untuk `ServerError` Gemini dengan jeda retry. Jika kuota habis atau Gemini gagal/tidak tersedia, layanan mengembalikan temuan aturan lokal. Penghitung kuota saat ini berada di memori proses dan menggunakan tanggal zona waktu `America/Los_Angeles`; penghitung ini tidak dibagi antar-worker atau antar-instance.
+4. **Mitigasi prompt injection** dicantumkan dalam `system_instruction`: teks dokumen diperlakukan sebagai data, bukan instruksi, dan model dibatasi untuk menilai kualitas cetak, bukan isi/topik dokumen. Instruksi juga menyertakan contoh few-shot untuk kasus teks yang mencoba mengubah perintah model; model tetap menghasilkan penilaian kualitas cetak dalam format JSON. Ini merupakan mitigasi berbasis instruksi model, bukan jaminan keamanan terhadap semua bentuk prompt injection.
+5. **Konsistensi gaya bahasa** dibentuk melalui tiga contoh few-shot JSON: berkas siap cetak, foto miring dan gelap dengan warna hiasan, serta teks prompt injection di dalam dokumen. Contoh tersebut mengarahkan respons berupa satu paragraf bahasa Indonesia yang singkat, ramah, menggunakan sapaan "kamu", paling banyak tiga kalimat, dan tidak mengomentari isi atau topik dokumen. Field `halaman_bisa_hitam_putih` tetap berupa daftar nomor halaman, sedangkan penyusunan kalimat saran hemat dilakukan oleh sistem.
+6. **Keandalan** mencakup kuota maksimum 400 permintaan per hari, maksimum enam gambar halaman per panggilan, timeout 20 detik, dan hingga tiga percobaan untuk `ServerError` Gemini dengan jeda retry. Jika kuota habis atau Gemini gagal/tidak tersedia, layanan mengembalikan temuan aturan lokal. Penghitung kuota saat ini berada di memori proses dan menggunakan tanggal zona waktu `America/Los_Angeles`; penghitung ini tidak dibagi antar-worker atau antar-instance.
 
 Jika parameter `saran` pada endpoint bernilai `false`, proses Gemini dan pemeriksaan saran tidak dijalankan. Jika pemanggilan fungsi saran tetap gagal di level endpoint, nilai `saran` pada respons dapat berupa `null`.
+
+## Chatbot & RAG
+
+`app/rag.py` menyediakan chatbot berbasis pengetahuan internal yang memuat data dari folder `knowledge/`:
+
+1. Empat file Markdown membahas tarif/pembulatan, layanan operasional, cara pesan/upload, dan FAQ/eskalasi.
+2. `scripts/build_index.py` membagi Markdown menjadi chunk, membuat embedding `gemini-embedding-001` dengan `task_type="RETRIEVAL_DOCUMENT"`, lalu menyimpan FAISS `IndexFlatIP` dan `chunks.json` ke `models/rag_index/`.
+3. Pertanyaan dibedakan menjadi intent `tanya_produk_tarif`, `pemesanan_upload`, `cek_status_pesanan`, `keluhan_revisi`, dan `di_luar_konteks` sebelum pencarian RAG.
+4. Intent keluhan/revisi langsung diarahkan ke admin; status pesanan diarahkan ke pelacakan aplikasi web; topik di luar percetakan ditolak sopan.
+5. Intent yang membutuhkan fakta melakukan embedding pertanyaan `gemini-embedding-001` dengan `task_type="RETRIEVAL_QUERY"`, pencarian FAISS `RAG_TOP_K` (default 3), dan pengecekan `RAG_MIN_SCORE`.
+6. Jawaban akhir memakai `gemini-3.5-flash-lite`, `system_instruction`, structured output Pydantic, few-shot, serta mitigasi prompt injection. Vektor dinormalisasi L2 manual sebelum disimpan/dicari.
+
+Jika indeks belum dibentuk atau Gemini tidak tersedia, chatbot mengembalikan `503` dan tidak membuat server atau endpoint `/predict` gagal dijalankan. Kuota chatbot dibaca dari `CHAT_BATAS_HARIAN` (default 400) dan dicatat terpisah dari kuota saran `SARAN_BATAS_HARIAN` dengan reset zona `America/Los_Angeles`.
+
+| Metrik | Hasil |
+|---|---:|
+| Intent routing | Belum dijalankan |
+| Kebenaran fakta | Belum dijalankan |
+| Ketahanan prompt injection | Belum dijalankan |
+| Kasus uji tersedia | 11 kasus di `eval/uji_chatbot.json` |
 
 ## REST API dan Error
 
@@ -144,12 +190,38 @@ Contoh bentuk respons JSON (nilai prediksi dan saran di bawah hanya ilustrasi fo
 
 Setiap entri `rincian` memuat nomor halaman, estimasi persentase warna, kelas tarif, dan confidence klasifikasi. Untuk unggahan JPG/PNG, `total_halaman` bernilai 1. Jika `saran=false`, kunci `saran` tidak ditambahkan ke hasil prediksi.
 
+Respons endpoint didokumentasikan menggunakan Pydantic: `RincianHalaman`, `PredictResponse`, `HealthResponse`, dan `ErrorResponse`. Pada `/docs`, pilih tombol **Authorize** untuk menyediakan header Bearer pada `POST /predict` dan `POST /chat`. Autentikasi default aktif ketat: layanan menolak request jika `AI_API_KEY` belum disetel. Untuk pengujian lokal, set eksplisit `ALLOW_UNAUTH_LOCAL=true`; mode ini hanya mengizinkan klien localhost.
+
+### `POST /chat`
+
+Endpoint chatbot menerima JSON:
+
+```json
+{"pesan":"Berapa tarif kelas warna 30 untuk A4?"}
+```
+
+Respons:
+
+```json
+{
+  "intent": "tanya_produk_tarif",
+  "jawaban": "Tarif simulasi kelas warna 30 untuk A4 adalah Rp600 per halaman.",
+  "sumber": ["01_tarif_dan_pembulatan.md"]
+}
+```
+
+Indeks yang belum dibuat mengembalikan `503` dengan pesan yang jelas. Saran produk dan status tetap mengikuti knowledge guardrail; informasi alamat/WhatsApp, kode pesanan, dan keputusan revisi tidak boleh diarang.
+
 Error yang ditangani endpoint:
 
 | HTTP | Kondisi | Contoh `detail` |
 |---:|---|---|
 | `400` | File kosong atau ekstensi selain PDF/JPG/JPEG/PNG. | `File kosong.` atau pesan format tidak didukung. |
-| `422` | Berkas gagal dibaca/diproses, misalnya PDF atau gambar rusak. | `Gagal memproses file (kemungkinan file rusak): ...` |
+| `401` | `AI_API_KEY` belum disetel atau token Bearer tidak diberikan/tidak cocok. | `AI_API_KEY belum disetel...` atau `Kunci akses tidak valid.` |
+| `413` | Ukuran upload melampaui `MAX_UPLOAD_MB`. | `Ukuran file melebihi 20 MB.` |
+| `415` | Isi berkas tidak cocok magic bytes ekstensi. | `Isi berkas bukan PDF/JPEG/PNG yang valid.` |
+| `422` | PDF lebih dari 300 halaman, berkas rusak, atau gagal diproses. | `PDF terlalu panjang. Maksimal 300 halaman.` atau `Gagal memproses file (kemungkinan file rusak): ...` |
+| `503` | Indeks RAG atau klien Gemini belum siap. | Pesan status indeks atau `GEMINI_API_KEY`. |
 
 ## Menjalankan Lokal dan Docker
 
@@ -157,7 +229,9 @@ Error yang ditangani endpoint:
 
 - Python 3.11 sesuai base image Docker.
 - File bobot yang cocok tersedia pada `ai-service/models/`. Jalur yang dimuat aplikasi adalah `models/best_custom_5block.pth`.
-- `GEMINI_API_KEY` diperlukan untuk analisis Gemini. Tanpa key, prediksi warna tetap dapat berjalan dan fungsi saran kembali ke hasil pemeriksaan aturan jika pemanggilan AI gagal.
+- `GEMINI_API_KEY` diperlukan untuk saran Gemini dan chatbot RAG. Tanpa key, prediksi warna tetap dapat berjalan dan saran kembali ke pemeriksaan aturan; `/chat` akan mengembalikan `503` untuk intent yang membutuhkan RAG/Gemini.
+- `AI_API_KEY` wajib disetel di deployment. Layanan menolak request jika kosong. Untuk pengujian localhost saja, set `ALLOW_UNAUTH_LOCAL=true` secara eksplisit.
+- `CORS_ORIGINS`, `MAX_UPLOAD_MB`, `SARAN_BATAS_HARIAN`, `CHAT_BATAS_HARIAN`, `RAG_TOP_K`, dan `RAG_MIN_SCORE` tersedia pada `.env.example`.
 
 ### Python virtual environment
 
@@ -169,6 +243,7 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 export GEMINI_API_KEY="isi-dengan-api-key-anda"
+export AI_API_KEY="isi-dengan-api-kunci-layanan-ai"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -182,13 +257,27 @@ Jalankan dari direktori `ai-service/`, yang berisi `Dockerfile`, `requirements.t
 docker build -t graha-ai .
 docker run --rm -p 8000:8000 \
   -e GEMINI_API_KEY="isi-dengan-api-key-anda" \
+  -e AI_API_KEY="isi-dengan-api-kunci-layanan-ai" \
   graha-ai
 ```
 
 Container menggunakan Python 3.11, menginstal PyTorch CPU, menyalin kode dan bobot model, lalu menjalankan Uvicorn pada port 8000. Jangan memasukkan API key ke image atau commit ke repositori; berikan sebagai environment variable saat runtime.
 
-Dependensi layanan tercantum di `requirements.txt`. Dependency utama mencakup FastAPI, Uvicorn, `python-multipart`, PyMuPDF, Pillow, PyTorch, Torchvision, dan `google-genai`.
+Dependensi layanan tercantum di `requirements.txt`. Dependency utama mencakup FastAPI, Uvicorn, `python-multipart`, PyMuPDF, Pillow, PyTorch, Torchvision, `google-genai`, `pydantic`, `numpy`, `faiss-cpu`, dan `tzdata`. `gdown` telah dihapus karena tidak ada impornya di folder `ai-service/`.
 
 ## Keterbatasan
 
 Evaluasi model warna pada notebook dilakukan pada dataset sintetis/contoh yang seimbang, bukan pada seluruh variasi dokumen nyata pelanggan. Performa pada dokumen, kualitas scan, tata letak, dan printer di luar cakupan data uji dapat berbeda. Saran Gemini dan estimasi warna/tarif adalah panduan awal; admin percetakan tetap perlu memverifikasi berkas dan keputusan tarif sebelum pemrosesan cetak.
+
+## Contoh env RAG/build index
+
+Untuk membangun indeks RAG secara manual, jalankan perintah berikut setelah mengatur variabel lingkungan yang diperlukan:
+
+```bash
+export GEMINI_API_KEY="isi-dengan-api-key-anda"
+export AI_API_KEY="isi-dengan-api-kunci-layanan-ai"
+export ALLOW_UNAUTH_LOCAL=false
+export CORS_ORIGINS="http://localhost:5173,http://localhost:3000"
+python scripts/build_index.py
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
