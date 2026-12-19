@@ -3,9 +3,9 @@ import { useApp } from "../../context.jsx";
 import { clamp, rp } from "../../lib/format.js";
 import { wipe } from "../../fx/effects.js";
 import { Num } from "../../fx/useCountUp.js";
+import { SIZES } from "../../lib/config.js";
 
 const COLORS = [["bw", "Hitam putih"], ["color", "Berwarna"]];
-const SIZES = ["A4", "F4", "A3"];
 
 /* Kalkulator harga di beranda. Warna dan ukuran dibagi dengan form pesanan. */
 export default function Calculator() {

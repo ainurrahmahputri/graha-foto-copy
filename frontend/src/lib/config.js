@@ -1,3 +1,6 @@
+const LIVE = !!import.meta.env.VITE_API_URL;
+export const SIZES = LIVE ? ["A4", "Legal", "Kertas Sertif"] : ["A4", "F4", "A3"];
+
 export const CFG0 = {
   name: "Graha Foto Copy",
   address: "Jl. Contoh No. 12, Kota Anda",
@@ -5,12 +8,13 @@ export const CFG0 = {
   open: "08:00",
   close: "21:00",
   mode: "auto",
+  /* mode live: perkiraan untuk beranda, mengikuti backend/src/config/tarif.json */
   prices: {
-    bw: { A4: 500, F4: 600, A3: 1500 },
-    color: { A4: 2000, F4: 2500, A3: 5000 },
+    bw: LIVE ? { A4: 334, Legal: 334, "Kertas Sertif": 3000 } : { A4: 500, F4: 600, A3: 1500 },
+    color: LIVE ? { A4: 500, Legal: 500, "Kertas Sertif": 3000 } : { A4: 2000, F4: 2500, A3: 5000 },
     bind: { none: 0, staples: 1000, spiral: 7000 },
   },
-  pay: {
+  pay: LIVE ? { ewallet: [], bank: [] } : {
     ewallet: [
       { n: "DANA", no: "0812-0000-0000", an: "Graha Foto Copy" },
       { n: "GoPay", no: "0812-0000-0000", an: "Graha Foto Copy" },

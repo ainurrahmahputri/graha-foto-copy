@@ -42,6 +42,33 @@ export function validasiToko(body) {
   return toko;
 }
 
+/** Rekening, e-wallet, dan gambar QRIS. Kunci yang tidak dikirim dibiarkan seperti semula. */
+export function validasiPembayaran(body) {
+  const hasil = {};
+  if (body.pay !== undefined) {
+    const daftar = (v, nama) => {
+      if (!Array.isArray(v) || v.length > 10) throw new ValidasiError(`${nama} harus berupa daftar (maksimal 10).`);
+      return v.map((a) => {
+        const r = {};
+        for (const k of ["n", "no", "an"]) {
+          r[k] = typeof a?.[k] === "string" ? a[k].trim() : "";
+          if (!r[k] || r[k].length > 60) throw new ValidasiError(`${nama}: nama, nomor, dan atas nama wajib diisi (maksimal 60 karakter).`);
+        }
+        return r;
+      });
+    };
+    hasil.pay = { ewallet: daftar(body.pay?.ewallet, "E-wallet"), bank: daftar(body.pay?.bank, "Bank") };
+  }
+  if (body.qris !== undefined) {
+    const q = body.qris;
+    if (q !== null && (typeof q !== "string" || q.length > 700_000 || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(q))) {
+      throw new ValidasiError("Gambar QRIS tidak valid atau terlalu besar.");
+    }
+    hasil.qris = q;
+  }
+  return hasil;
+}
+
 /** Jam sekarang di WIB, format JJ:MM. */
 export function jamWIB(d = new Date()) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
@@ -63,6 +90,7 @@ export async function ambilToko(repo, { sekarang = () => new Date() } = {}) {
 
 /** PUT /api/config (admin) */
 export async function simpanToko(repo, body, opsi) {
-  await repo.saveShopConfig(validasiToko(body));
+  const toko = { ...validasiToko(body), ...validasiPembayaran(body) };
+  await repo.saveShopConfig({ ...((await repo.getShopConfig()) ?? {}), ...toko });
   return ambilToko(repo, opsi);
 }

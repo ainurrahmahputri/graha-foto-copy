@@ -15,6 +15,10 @@ app.use(
     allowedHeaders: ["Authorization", "X-Client-Id", "Content-Type"],
   })
 );
+app.use((_req, res, next) => {
+  res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" });
+  next();
+});
 app.use(express.json({ limit: "1mb" }));
 
 app.use("/api", routes);

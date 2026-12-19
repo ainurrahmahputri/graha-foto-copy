@@ -103,7 +103,7 @@ async function main() {
 
 // exitCode (bukan process.exit) agar Node di Windows menutup koneksi dengan rapi.
 main().catch((e) => {
-  console.error("\n✗ GAGAL:", e.message);
+  console.error("\n✗ GAGAL:", e.message, e.cause?.code ? `(${e.cause.code})` : "");
   if (/-> 500/.test(e.message)) console.error("  Lihat pesan error lengkap di terminal yang menjalankan `npm run dev`.");
   process.exitCode = 1;
 });

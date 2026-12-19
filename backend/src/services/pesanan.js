@@ -5,6 +5,8 @@
 import { tarif as tarifBawaan } from "../config/tarif.js";
 import { BATAS } from "../config/batas.js";
 import { hitungHarga } from "./harga.js";
+import { tarifToko } from "./hargaToko.js";
+import { validasiAmbil } from "./jamAmbil.js";
 import { analisisTiruan } from "./analisis.js";
 import { AnalisisError, PESAN } from "./klienAi.js";
 import { konfigurasiAnalisis } from "../config/analisis.js";
@@ -29,6 +31,9 @@ export function keJson(o, { admin = false, detail = false, ambangConfidence = 0.
     rangkap: o.rangkap,
     laminating: o.laminating,
     catatan: o.catatan ?? null,
+    jilid: o.jilid ?? "none",
+    sisi: o.sisi ?? "1",
+    ambilAt: o.ambil_at ?? null,
     totalHalaman: berkas.reduce((a, f) => a + (f.jumlah_halaman ?? 0), 0),
     harga: o.harga_estimasi == null ? null : {
       estimasi: o.harga_estimasi,
@@ -40,6 +45,7 @@ export function keJson(o, { admin = false, detail = false, ambangConfidence = 0.
     },
     berkas: berkas.map((f) => {
       const b = { idx: f.idx, nama: f.nama_asli, ukuran: f.ukuran_bytes, jumlahHalaman: f.jumlah_halaman, uploadSelesai: f.upload_selesai };
+      if (f.saran) b.saran = f.saran;
       if (detail) {
         b.halaman = [...(f.order_pages ?? [])]
           .sort((x, y) => x.no_halaman - y.no_halaman)
@@ -57,6 +63,10 @@ export function keJson(o, { admin = false, detail = false, ambangConfidence = 0.
     createdAt: o.created_at,
     updatedAt: o.updated_at,
     selesaiAt: o.selesai_at ?? null,
+    metodeBayar: o.metode_bayar ?? null,
+    buktiAt: o.bukti_at ?? null,
+    tahap: o.tahap ?? null,
+    alasanTolak: o.tahap === "ditolak" ? (o.catatan_admin ?? null) : null,
   };
   if (detail) {
     const ringkas = { bw: 0, warna: {} };
@@ -127,17 +137,20 @@ export async function analisisTiruanBerkas({ file }) {
  * Hanya memproses pesanan berstatus "dihitung"; aman dijalankan ulang (hasil lama diganti).
  * Bila gagal, pesanan tetap ada dengan status "gagal" dan pesan yang bisa ditampilkan.
  */
-export async function prosesAnalisis(repo, storage, code, { tarif = tarifBawaan, analisis = analisisTiruanBerkas, log = console } = {}) {
+export async function prosesAnalisis(repo, storage, code, { tarif = null, analisis = analisisTiruanBerkas, log = console } = {}) {
   const o = await repo.getByCode(code);
   if (!o || o.status_analisis !== "dihitung") return null; // sudah selesai/diubah proses lain
   const files = [...(o.order_files ?? [])].sort((a, b) => a.idx - b.idx);
   const mulai = Date.now();
   try {
+    tarif ??= await tarifToko(repo); // harga terbaru dari dashboard admin
     const halaman = [];
     const halamanWarna = {};
     let halamanBw = 0;
     for (const f of files) {
-      const hasil = bacaHasilBerkas(await analisis({ file: f, storage, code }), tarif);
+      const mentah = await analisis({ file: f, storage, code });
+      const hasil = bacaHasilBerkas(mentah, tarif);
+      if (mentah.saran) await repo.updateFile(f.id, { saran: mentah.saran });
       if (hasil.jumlahHalaman !== f.jumlah_halaman) {
         await repo.updateFile(f.id, { jumlah_halaman: hasil.jumlahHalaman }); // jumlah sebenarnya dari PDF
       }
@@ -149,7 +162,7 @@ export async function prosesAnalisis(repo, storage, code, { tarif = tarifBawaan,
     }
     await repo.deletePagesForFiles(files.map((f) => f.id)); // bila dijalankan ulang
     await repo.insertPages(halaman);
-    const h = hitungHarga({ jenisKertas: o.jenis_kertas, halamanBw, halamanWarna, rangkap: o.rangkap, laminating: o.laminating }, tarif);
+    const h = hitungHarga({ jenisKertas: o.jenis_kertas, halamanBw, halamanWarna, rangkap: o.rangkap, laminating: o.laminating, jilid: o.jilid ?? "none" }, tarif);
     const hasil = await repo.updateOrder(o.id, {
       status_analisis: "siap",
       pesan_analisis: null,
@@ -175,6 +188,7 @@ export async function prosesAnalisis(repo, storage, code, { tarif = tarifBawaan,
 /** POST /api/orders: mencatat pesanan dan membalas signed upload URL untuk tiap berkas. */
 export async function buatPesanan(repo, storage, clientId, body, { tarif = tarifBawaan, sekarang = () => new Date() } = {}) {
   const data = validasiPesananBaru(body, tarif);
+  const ambil = await validasiAmbil(repo, body.ambilAt, sekarang());
 
   let order;
   for (let coba = 1; ; coba++) {
@@ -188,6 +202,9 @@ export async function buatPesanan(repo, storage, clientId, body, { tarif = tarif
         rangkap: data.rangkap,
         laminating: data.laminating,
         catatan: data.catatan,
+        ...(data.jilid ? { jilid: data.jilid } : {}),
+        ...(data.sisi ? { sisi: data.sisi } : {}),
+        ...(ambil ? { ambil_at: ambil } : {}),
         tarif_simulasi: (tarif.tarif_simulasi ?? []).includes(data.jenisKertas),
       });
       break;
@@ -345,6 +362,7 @@ export async function ubahPesanan(repo, code, body, { sekarang = () => new Date(
     patch.status = ubah.status;
     patch.selesai_at = ubah.status === "selesai" ? sekarang().toISOString() : null;
   }
+  if (ubah.tahap !== undefined && ubah.tahap !== (o.tahap ?? null)) patch.tahap = ubah.tahap;
   if (ubah.catatanAdmin !== undefined) patch.catatan_admin = ubah.catatanAdmin;
   if (ubah.hargaFinal !== undefined) patch.harga_final = ubah.hargaFinal;
 

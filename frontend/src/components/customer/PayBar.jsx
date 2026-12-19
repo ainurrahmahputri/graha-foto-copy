@@ -39,7 +39,7 @@ export default function PayBar({ bar, tab }) {
     <div className={"pbar" + (tab >= 2 ? " compact" : "") + (bar.busy ? " busy" : "")} id="pbar"
       style={{ display: bar.hidden ? "none" : "block" }} onClick={onBarClick}>
       <div className="aw">
-        <div className="t"><small>{bar.label}</small><b ref={amtRef}>{amt}</b></div>
+        <div className="t"><small>{bar.label}</small><b ref={amtRef}>{bar.amount ? amt : "—"}</b></div>
         <button className="btn ghost" id="pBack" style={{ display: bar.back ? "inline-flex" : "none" }} onClick={() => bar.fn.current.onBack && bar.fn.current.onBack()}>Kembali</button>
         <button className="btn gold" ref={btnRef} disabled={bar.disabled} onClick={() => bar.fn.current.onNext && bar.fn.current.onNext()}>
           {bar.busy ? <><span className="spin" /> {bar.text}</> : bar.text}

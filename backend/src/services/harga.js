@@ -34,7 +34,7 @@ const bulatNonNegatif = (v) => Number.isInteger(v) && v >= 0;
  * @param {object} [cfg]               tarif lain (untuk pengujian), default tarif.json
  */
 export function hitungHarga(input, cfg = tarifBawaan) {
-  const { jenisKertas, halamanBw = 0, halamanWarna = {}, rangkap = 1, laminating = false } = input ?? {};
+  const { jenisKertas, halamanBw = 0, halamanWarna = {}, rangkap = 1, laminating = false, jilid = "none" } = input ?? {};
 
   const kertas = cfg.tarif[jenisKertas];
   if (!kertas) {
@@ -57,7 +57,8 @@ export function hitungHarga(input, cfg = tarifBawaan) {
   const hargaBw = (halamanBw * kertas.bw_harga) / kertas.bw_per_lembar;
   const hargaWarna = Object.entries(halamanWarna).reduce((a, [k, n]) => a + n * kertas.warna[k], 0);
   const hargaLaminating = laminating ? cfg.laminating_per_lembar * totalLembar : 0;
-  const hargaMentah = (hargaBw + hargaWarna) * rangkap + hargaLaminating;
+  const hargaJilid = (cfg.jilid?.[jilid] ?? 0) * rangkap; // per salinan
+  const hargaMentah = (hargaBw + hargaWarna) * rangkap + hargaLaminating + hargaJilid;
 
   const { kelipatan, minimum } = cfg.pembulatan;
   const hargaEstimasi = Math.max(minimum, Math.ceil(hargaMentah / kelipatan - TOLERANSI) * kelipatan);
@@ -70,6 +71,7 @@ export function hitungHarga(input, cfg = tarifBawaan) {
       cetakBw: hargaBw * rangkap,
       cetakWarna: hargaWarna * rangkap,
       laminating: hargaLaminating,
+      ...(hargaJilid ? { jilid: hargaJilid } : {}),
     },
     hargaMentah,
     hargaEstimasi,

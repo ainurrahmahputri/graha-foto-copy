@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jedaMs = 0 } = {}) {
   const orders = [], files = [], pages = [];
   let toko = null;
+  const keluar = [], akun = [];
+  let hargaToko = null, stok = null;
   let bentrok = bentrokKode;
   let jam = Date.parse("2026-12-15T02:00:00Z");
   const waktu = () => new Date((jam += 1000)).toISOString();
@@ -94,6 +96,20 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
     async saveShopConfig(data) {
       toko = structuredClone(data);
     },
+    async getHargaToko() { return structuredClone(hargaToko); },
+    async saveHargaToko(d) { hargaToko = structuredClone(d); },
+    async getStok() { return structuredClone(stok); },
+    async saveStok(d) { stok = structuredClone(d); },
+    async listSelesaiSebelum(iso) { return orders.filter((o) => o.status === "selesai" && o.selesai_at < iso).map((o) => gabung(o, false)); },
+    async listPengeluaran() { return structuredClone(keluar); },
+    async insertPengeluaran(row) { const x = { id: randomUUID(), ...row }; keluar.push(x); return structuredClone(x); },
+    async deletePengeluaran(id) { const i = keluar.findIndex((x) => x.id === id); if (i >= 0) keluar.splice(i, 1); },
+    async getAkun(noWa) { const a = akun.find((x) => x.no_wa === noWa); return a ? structuredClone(a) : null; },
+    async insertAkun(row) {
+      if (akun.some((x) => x.no_wa === row.no_wa || x.client_id === row.client_id)) throw dupErr();
+      akun.push({ gagal: 0, kunci_sampai: null, ...row }); return structuredClone(row);
+    },
+    async updateAkun(noWa, patch) { Object.assign(akun.find((x) => x.no_wa === noWa), patch); },
     async list({ status, limit, offset }) {
       const semua = orders.filter((o) => !status || o.status === status).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return { data: semua.slice(offset, offset + limit).map((o) => gabung(o, false)), total: semua.length };
