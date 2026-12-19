@@ -28,6 +28,12 @@ const Ikon = {
   kecil: <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>,
 };
 
+const AJAKAN = [
+  "Berapa tarif cetak hitam putih?",
+  "Bagaimana cara upload file untuk dicetak?",
+  "Bagaimana cek status pesanan?",
+];
+
 let nomor = 0;
 const buat = (peran, isi, ekstra = {}) => ({ k: ++nomor, peran, isi, ...ekstra });
 
@@ -43,6 +49,31 @@ export default function Chatbot() {
   const akhir = useRef(null), kolom = useRef(null), terakhirDikirim = useRef("");
 
   const tampil = view === "landing" || view === "app";
+
+  /* Ajakan di beranda: gelembung kecil di samping tombol chat supaya pelanggan tahu fungsinya untuk bertanya. */
+  const [ajakan, setAjakan] = useState(false);
+  const [ajakanKe, setAjakanKe] = useState(0);
+  const [ajakanTutup, setAjakanTutup] = useState(() => {
+    try { return sessionStorage.getItem("gm-chat-ajakan") === "1"; } catch { return false; }
+  });
+  const ajakanBisa = view === "landing" && !buka && !ajakanTutup;
+  useEffect(() => {
+    if (!ajakanBisa) { setAjakan(false); return; }
+    const muncul = setTimeout(() => setAjakan(true), 1600);
+    const ganti = setInterval(() => setAjakanKe((i) => (i + 1) % AJAKAN.length), 5200);
+    return () => { clearTimeout(muncul); clearInterval(ganti); };
+  }, [ajakanBisa]);
+  const tutupAjakan = (e) => {
+    e?.stopPropagation();
+    setAjakan(false); setAjakanTutup(true);
+    try { sessionStorage.setItem("gm-chat-ajakan", "1"); } catch { /* abaikan */ }
+  };
+  const bukaDariAjakan = (tanya) => {
+    setAjakan(false); setAjakanTutup(true);
+    try { sessionStorage.setItem("gm-chat-ajakan", "1"); } catch { /* abaikan */ }
+    if (tanya) setTeks(tanya);
+    setBuka(true); setKecil(false);
+  };
 
   /* riwayat milik perangkat ini dimuat sekali, saat jendela pertama kali dibuka */
   useEffect(() => {
@@ -162,8 +193,20 @@ export default function Chatbot() {
           )}
         </section>
       )}
+      {!buka && ajakan && (
+        <div className="gmc-ajakan" role="region" aria-label="Asisten AI">
+          <button className="gmc-ajakan-x" aria-label="Tutup ajakan" onClick={tutupAjakan}>×</button>
+          <button className="gmc-ajakan-isi" onClick={() => bukaDariAjakan("")}>
+            <b>Ada yang mau ditanyakan?</b>
+            <span>Tanya Asisten AI soal tarif, layanan, atau cara memesan.</span>
+          </button>
+          <button key={ajakanKe} className="gmc-ajakan-tanya" onClick={() => bukaDariAjakan(AJAKAN[ajakanKe])}>
+            “{AJAKAN[ajakanKe]}”
+          </button>
+        </div>
+      )}
       {!buka && (
-        <button className="gmc-fab" aria-label="Buka chat Graha Media Assistant" onClick={() => { setBuka(true); setKecil(false); }}>{Ikon.chat}</button>
+        <button className={`gmc-fab${ajakan ? " sapa" : ""}`} aria-label="Buka chat Graha Media Assistant" onClick={() => { setBuka(true); setKecil(false); }}>{Ikon.chat}</button>
       )}
     </div>
   );
