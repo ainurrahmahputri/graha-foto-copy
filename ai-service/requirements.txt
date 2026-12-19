@@ -3,7 +3,9 @@ uvicorn[standard]
 python-multipart
 pymupdf
 pillow
-gdown
+numpy
+faiss-cpu
+pydantic
 torch
 torchvision
 google-genai>=3.9,<4

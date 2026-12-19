@@ -1,3 +1,4 @@
+import os
 import sys
 import threading
 import time
@@ -11,7 +12,15 @@ from google.genai import errors, types
 from pydantic import BaseModel, Field
 
 MODEL = "gemini-3.5-flash-lite"
-BATAS_HARIAN = 400
+
+
+def _batas_harian_saran() -> int:
+    try:
+        return max(1, int(os.getenv("SARAN_BATAS_HARIAN", "400")))
+    except ValueError:
+        return 400
+
+
 MAKS_GAMBAR_KE_AI = 6
 DPI_MINIMUM = 150
 TEKS_MINIMUM = 6
@@ -86,7 +95,10 @@ def _buka(data: bytes, nama: str) -> pymupdf.Document:
 def periksa_aturan(doc: pymupdf.Document) -> dict[str, list[int]]:
     temuan: dict[str, list[int]] = {}
     if not doc.is_pdf:
-        g = doc[0].get_image_info()[0]
+        daftar_gambar = doc[0].get_image_info() if len(doc) > 0 else []
+        if not daftar_gambar:
+            return {}
+        g = daftar_gambar[0]
         dpi = max(min(g["width"], g["height"]) / 8.27, max(g["width"], g["height"]) / 11.69)
         return {"gambar": [1]} if dpi < DPI_MINIMUM else {}
 
@@ -129,8 +141,21 @@ def _gambar_halaman(hal: pymupdf.Page) -> bytes:
     return hal.get_pixmap(matrix=pymupdf.Matrix(skala, skala), alpha=False).tobytes("jpeg", jpg_quality=80)
 
 
+_saran_client = None
+
+
+def _klien_saran():
+    global _saran_client
+    if _saran_client is None:
+        kunci = os.getenv("GEMINI_API_KEY", "").strip()
+        if not kunci:
+            raise RuntimeError("GEMINI_API_KEY belum disetel")
+        _saran_client = genai.Client(api_key=kunci, http_options=types.HttpOptions(timeout=20_000))
+    return _saran_client
+
+
 def _tanya_gemini(isi: list) -> JawabanAI:
-    client = genai.Client(http_options=types.HttpOptions(timeout=20_000))
+    client = _klien_saran()
     config = types.GenerateContentConfig(
         system_instruction=INSTRUKSI, response_mime_type="application/json",
         response_json_schema=JawabanAI.model_json_schema())
@@ -139,6 +164,10 @@ def _tanya_gemini(isi: list) -> JawabanAI:
         try:
             r = client.models.generate_content(model=MODEL, contents=isi, config=config)
             return JawabanAI.model_validate_json(r.text or "")
+        except errors.ClientError as exc:
+            status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+            print(f"[saran_ai] Gemini ClientError {status}: fallback aturan", file=sys.stderr)
+            raise
         except errors.ServerError:
             if coba == 2 or time.monotonic() - mulai > 10:
                 raise
@@ -154,7 +183,7 @@ def _masih_ada_kuota() -> bool:
         if _hitung["hari"] != hari:
             _hitung.update(hari=hari, total=0)
         _hitung["total"] += 1
-        return _hitung["total"] <= BATAS_HARIAN
+        return _hitung["total"] <= _batas_harian_saran()
 
 
 def _halaman_berwarna(rincian: Optional[list], jumlah: int) -> dict[int, float]:
