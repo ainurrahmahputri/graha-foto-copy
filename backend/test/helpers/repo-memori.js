@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jedaMs = 0 } = {}) {
   const orders = [], files = [], pages = [];
   let toko = null;
-  const keluar = [], akun = [];
+  const keluar = [], akun = [], chat = [];
   let hargaToko = null, stok = null;
   let bentrok = bentrokKode;
   let jam = Date.parse("2026-12-15T02:00:00Z");
@@ -101,6 +101,13 @@ export function buatRepoMemori({ gagalInsertFiles = false, bentrokKode = 0, jeda
     async getStok() { return structuredClone(stok); },
     async saveStok(d) { stok = structuredClone(d); },
     async listSelesaiSebelum(iso) { return orders.filter((o) => o.status === "selesai" && o.selesai_at < iso).map((o) => gabung(o, false)); },
+    async insertChat(rows) {
+      for (const r of rows) chat.push({ id: chat.length ? chat[chat.length - 1].id + 1 : 1, intent: null, sumber: [], created_at: waktu(), ...structuredClone(r) });
+      const punya = chat.filter((c) => c.client_id === rows[0].client_id);
+      for (const lama of punya.slice(0, Math.max(0, punya.length - 200))) chat.splice(chat.indexOf(lama), 1);
+    },
+    async listChat(clientId, limit) { return structuredClone(chat.filter((c) => c.client_id === clientId).slice(-limit)); },
+    async deleteChat(clientId) { for (let i = chat.length - 1; i >= 0; i--) if (chat[i].client_id === clientId) chat.splice(i, 1); },
     async listPengeluaran() { return structuredClone(keluar); },
     async insertPengeluaran(row) { const x = { id: randomUUID(), ...row }; keluar.push(x); return structuredClone(x); },
     async deletePengeluaran(id) { const i = keluar.findIndex((x) => x.id === id); if (i >= 0) keluar.splice(i, 1); },

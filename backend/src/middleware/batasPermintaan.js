@@ -27,3 +27,4 @@ export function batasPermintaan(maks, jendelaMs, pesan = "Terlalu banyak percoba
 const perMenit = (nama, bawaan) => Number(process.env[nama]) || bawaan;
 export const batasLogin = () => batasPermintaan(perMenit("BATAS_LOGIN_PER_MENIT", 10), 60_000, "Terlalu banyak percobaan login. Coba lagi dalam 1 menit.");
 export const batasPesanan = () => batasPermintaan(perMenit("BATAS_PESANAN_PER_MENIT", 20), 60_000);
+export const batasChat = () => batasPermintaan(perMenit("BATAS_CHAT_PER_MENIT", 10), 60_000, "Terlalu banyak pertanyaan. Coba lagi dalam 1 menit.");

@@ -180,12 +180,26 @@ create table if not exists public.stok (
   updated_at  timestamptz not null default now()
 );
 
+-- Riwayat chatbot FAQ per perangkat (X-Client-Id). Hanya teks percakapan: tanpa isi dokumen, kunci, atau data pembayaran.
+create table if not exists public.chat_messages (
+  id          bigint generated always as identity primary key,
+  client_id   uuid not null,
+  peran       text not null check (peran in ('user', 'bot')),
+  isi         text not null check (char_length(isi) between 1 and 2000),
+  intent      text,
+  sumber      jsonb not null default '[]'::jsonb,
+  created_at  timestamptz not null default now()
+);
+create index if not exists chat_messages_client_idx on public.chat_messages (client_id, id);
+
 alter table public.akun_pelanggan enable row level security;
 alter table public.pengeluaran    enable row level security;
 alter table public.harga_toko     enable row level security;
 alter table public.stok           enable row level security;
-revoke all on public.akun_pelanggan, public.pengeluaran, public.harga_toko, public.stok from anon, authenticated;
+alter table public.chat_messages  enable row level security;
+revoke all on public.akun_pelanggan, public.pengeluaran, public.harga_toko, public.stok, public.chat_messages from anon, authenticated;
 grant select, insert, update, delete on public.akun_pelanggan, public.pengeluaran to service_role;
 grant select, insert, update on public.harga_toko, public.stok to service_role;
+grant select, insert, delete on public.chat_messages to service_role;
 
 notify pgrst, 'reload schema';

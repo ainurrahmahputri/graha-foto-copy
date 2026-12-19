@@ -20,6 +20,7 @@ export function konfigurasiAnalisis(env = process.env) {
     url,
     apiKey: (env.AI_API_KEY || "").trim(),                                  // dikirim sebagai Bearer bila diisi
     timeoutMs: angka(env.AI_TIMEOUT_MS, 90_000, 1_000, 600_000),            // per percobaan, per berkas
+    timeoutChatMs: angka(env.AI_TIMEOUT_CHAT_MS, 20_000, 1_000, 120_000),    // chatbot: pelanggan menunggu, jadi lebih singkat
     maksPercobaan: angka(env.AI_MAKS_PERCOBAAN, 3, 1, 5),                    // termasuk percobaan pertama
     jedaUlangMs: [1_000, 3_000, 6_000, 10_000],
     konkurensi: angka(env.ANALISIS_KONKURENSI, 2, 1, 10),                    // pesanan yang dianalisis bersamaan

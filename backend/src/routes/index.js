@@ -9,6 +9,7 @@ import pengeluaran from "./pengeluaran.js";
 import harga from "./harga.js";
 import stok from "./stok.js";
 import perawatan from "./perawatan.js";
+import chat from "./chat.js";
 
 const router = Router();
 router.use("/health", health);
@@ -21,5 +22,6 @@ router.use("/expenses", pengeluaran);
 router.use("/harga", harga);
 router.use("/stok", stok);
 router.use("/perawatan", perawatan);
+router.use("/chat", chat);
 
 export default router;
