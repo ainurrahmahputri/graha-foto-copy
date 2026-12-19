@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useApp } from "../../context.jsx";
-import { api } from "../../api/client.js";
+import { api, isDemo } from "../../api/client.js";
 import { fakeQR, shrinkImage } from "../../lib/files.js";
 import { rp, sleep } from "../../lib/format.js";
 import { burst, hap, nudge } from "../../fx/effects.js";
@@ -11,12 +12,21 @@ const CK = (
   <svg className="ck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" /><path d="M7 12.5l3.3 3.3L17 9" /></svg>
 );
 
+const NAMA = { cetakBw: "Cetak hitam putih", cetakWarna: "Cetak berwarna", laminating: "Laminating", jilid: "Jilid" };
+function baris(o) {
+  const r = Object.entries(o.rincian).filter(([k, v]) => NAMA[k] && v > 0).map(([k, v]) => [NAMA[k], v]);
+  const selisih = o.total - r.reduce((a, [, v]) => a + v, 0);
+  if (Math.abs(selisih) >= 1) r.push([o.hargaFinal != null ? "Penyesuaian toko" : "Pembulatan", selisih]);
+  return r;
+}
+
 export default function Step3() {
   const { cfg, qris, order, setOrder, proof, setProof, payMethod, setPayMethod, goTab, toast, refreshMine } = useApp();
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState(null);
   const [scan, setScan] = useState(null);
+  const [zoom, setZoom] = useState(false);
   const dropCard = useRef(null), img = useRef(null), resBox = useRef(null);
   const o = order;
   const calcing = o.status === "menghitung";
@@ -65,9 +75,9 @@ export default function Step3() {
 
   useBar({
     label: calcing ? "Harga" : "Total", amount: o.total || 0, back: true, busy: checking || calcing,
-    text: calcing ? "Menghitung harga…" : paid ? "Lacak pesanan" : checking ? "Memeriksa…" : "Periksa bukti bayar",
-    disabled: calcing || (!paid && (!proof || checking || (result && !result.bad))),
-    onNext: () => (paid ? goTab(4) : submit()),
+    text: calcing ? "Menghitung harga…" : paid || o.status === "gagal" ? "Lacak pesanan" : checking ? "Memeriksa…" : "Periksa bukti bayar",
+    disabled: calcing || (!paid && o.status !== "gagal" && (!proof || checking || (result && !result.bad))),
+    onNext: () => (paid || o.status === "gagal" ? goTab(4) : submit()),
     onBack: () => goTab(2),
     onDisabled: () => !proof && nudge(dropCard.current, "Upload bukti bayar dulu", false, toast),
   });
@@ -79,12 +89,18 @@ export default function Step3() {
       <div className="sumc">
         <small>Kode <span className="code" style={{ background: "rgba(255,255,255,.12)", color: "#fff" }}>{o.code}</span></small>
         <div className="amt mb-1.5">Menghitung…</div>
-        <small>Berkasmu lagi dianalisis untuk menentukan harga resmi.</small>
+        
       </div>
       <div className="card">
         <h3>Harga lagi dihitung</h3>
-        <p className="sub">Biasanya sekitar 10 detik. Halaman ini otomatis lanjut begitu harganya siap.</p>
+        <p className="sub">Sekitar 1–2 menit.</p>
       </div>
+    </>
+  );
+  if (o.status === "gagal") return (
+    <>
+      <PageTitle step="Langkah 3 · Bayar" a="Maaf" b="ya" art="bag" />
+      <div className="card"><div className="res bad"><b>Harga belum bisa dihitung</b>{o.pesan || "Hubungi admin."}</div></div>
     </>
   );
   return (
@@ -94,8 +110,21 @@ export default function Step3() {
         <small>Total bayar, kode <span className="code" style={{ background: "rgba(255,255,255,.12)", color: "#fff" }}
           onClick={() => { navigator.clipboard?.writeText(o.code).then(() => toast("Kode pesanan disalin")).catch(() => toast("Kode: " + o.code)); }}>{o.code}</span></small>
         <div className="amt mb-1.5">{rp(o.total)}</div>
-        <small>Pastikan nominal di bukti sama persis.</small>
+        
       </div>
+
+      {o.rincian && (
+        <details className="rinci">
+          <summary>Rincian harga</summary>
+          {baris(o).map(([l, v]) => <div key={l}><span>{l}</span><b>{rp(v)}</b></div>)}
+        </details>
+      )}
+      {o.saran?.length > 0 && (
+        <div className="saran">
+          <b>Saran untuk berkasmu</b>
+          {o.saran.map((s, i) => <p key={i}>{o.saran.length > 1 && <em>{s.nama}: </em>}{s.teks}</p>)}
+        </div>
+      )}
 
       <div className="card">
         <h3>Metode pembayaran</h3>
@@ -104,25 +133,34 @@ export default function Step3() {
             <button key={k} className={"opt" + (payMethod === k ? " on" : "")} onClick={() => setPayMethod(k)}>{l}</button>
           ))}
         </div>
-        {accounts ? accounts.map((a, i) => (
+        {accounts ? (!accounts.length ? <p className="sub mt-3 mb-0">Toko belum mengisi nomor untuk metode ini. Pilih metode lain atau hubungi admin.</p> : accounts.map((a, i) => (
           <div className="acc" key={i}>
             <span className="n">{a.n}</span>
             <span className="no">{a.no}<small>a.n. {a.an}</small></span>
             <button className={"btn ghost sm" + (copied === a.no ? " copied" : "")} onClick={() => copy(a.no)}>{copied === a.no ? "Tersalin ✓" : "Salin"}</button>
           </div>
-        )) : (
+        ))) : !qris && !isDemo ? <p className="sub mt-3 mb-0">Toko belum menambahkan QRIS. Pilih metode lain atau hubungi admin.</p> : (
           <>
-            <div className="payinfo">
-              <div className="qr">{qris ? <img src={qris} alt="QRIS" /> : <span dangerouslySetInnerHTML={{ __html: fakeQR() }} />}</div>
-              <p>Pindai QRIS atas nama <b>{cfg.name}</b> dengan aplikasi bank atau e-wallet apa pun.<b className="a">{rp(o.total)}</b></p>
+            <div className="qrcard">
+              <div className="qrhead"><b>QRIS</b><span>{cfg.name}</span></div>
+              <button type="button" className="qrimg" onClick={() => setZoom(true)} aria-label="Perbesar QRIS">
+                {qris ? <img src={qris} alt="QRIS" /> : <span dangerouslySetInnerHTML={{ __html: fakeQR() }} />}
+              </button>
+              <div className="qramt">{rp(o.total)}</div>
+              <small>Ketuk untuk memperbesar</small>
             </div>
+            {zoom && createPortal(
+              <div className="qrzoom" onClick={() => setZoom(false)}>
+                <div>{qris ? <img src={qris} alt="QRIS" /> : <span dangerouslySetInnerHTML={{ __html: fakeQR() }} />}</div>
+                <p>Ketuk untuk menutup</p>
+              </div>, document.body)}
             {!qris && <p className="sub mt-2 mb-0">Admin belum menambahkan QRIS. Gambar di atas hanya contoh.</p>}
           </>
         )}
       </div>
 
       <div className="card" ref={dropCard}>
-        <h3>Upload bukti bayar</h3><p className="sub">Foto atau screenshot struk. AI akan cek nominalnya.</p>
+        <h3>Upload bukti bayar</h3>
         {paid ? (
           <div className="res ok"><b>Bukti sudah diterima</b>Pesananmu masuk antrean konfirmasi admin.</div>
         ) : (

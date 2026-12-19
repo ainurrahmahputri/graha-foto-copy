@@ -12,6 +12,8 @@ export const ST = {
   siap: "Siap diambil",
   selesai: "Selesai",
   ditolak: "Ditolak",
+  diproses: "Menunggu diproses toko",
+  gagal: "Analisis gagal",
 };
 export const FLOW = ["menunggu", "dikonfirmasi", "dicetak", "siap", "selesai"];
 export const PAID = ["dikonfirmasi", "dicetak", "siap", "selesai"];

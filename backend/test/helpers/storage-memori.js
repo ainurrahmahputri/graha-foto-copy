@@ -5,8 +5,8 @@ export function buatStorageMemori({ gagalBuatUrl = false } = {}) {
   return {
     objek,
     urlDibuat,
-    unggah(path, ukuran = 1000, mimetype = "application/pdf") {
-      objek.set(path, { ukuran, mimetype });
+    unggah(path, ukuran = 1000, mimetype = "application/pdf", isi = undefined) {
+      objek.set(path, { ukuran, mimetype, isi });
     },
     async buatUrlUpload(path) {
       if (gagalBuatUrl) throw Object.assign(new Error("Storage: gagal"), { status: 500 });
@@ -16,6 +16,13 @@ export function buatStorageMemori({ gagalBuatUrl = false } = {}) {
     async daftarObjek(folder) {
       return [...objek].filter(([p]) => p.startsWith(folder + "/"))
         .map(([p, v]) => ({ nama: p.slice(folder.length + 1), ukuran: v.ukuran, mimetype: v.mimetype }));
+    },
+    async unduh(path) {
+      if (!objek.has(path)) throw new Error("Storage: Object not found");
+      return objek.get(path).isi ?? Buffer.from("%PDF-1.4 uji");
+    },
+    async hapus(paths) {
+      for (const p of paths) objek.delete(p);
     },
     async buatUrlUnduh(path, detik, nama) {
       if (!objek.has(path)) throw new Error("tidak ada");

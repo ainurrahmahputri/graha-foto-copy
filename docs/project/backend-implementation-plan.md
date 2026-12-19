@@ -77,17 +77,33 @@ Tidak ada commit tanpa izin pemilik repo.
 - Uji ke Supabase sungguhan: `npm run uji:upload` (server harus berjalan)
 - Belum: pembersihan otomatis pesanan yang tidak pernah diunggah dan berkas lama (kapasitas Supabase), dijadwalkan bersama Tahap 7
 
-## Tahap 7. Analisis di latar belakang + polling
-- Keputusan tim (15 Des 2026): **model AI menentukan persen warna dan kelas tarif** per halaman; backend memakai kelas dari model apa adanya untuk harga (hanya memvalidasi 0/10/30/70/100). Kontrak: `docs/api/kontrak-layanan-analisis.md`. Sudah diterapkan di `jalankanAnalisis` (`bacaHasilHalaman`), 59 tes lolos
-- Setelah upload dikonfirmasi: status `dihitung`, Express meminta layanan Python menganalisis (Python mengunduh berkas dari Storage)
-- Hasil per halaman disimpan ke `order_pages`, lalu harga dihitung dan status menjadi `siap`
-- Gagal atau timeout: status `gagal` dengan pesan yang jelas
-- `GET /api/orders/:code/status` untuk polling frontend
-- Admin melihat daftar halaman berwarna per berkas
+## Tahap 7. Analisis di latar belakang + polling (selesai, 16 Des 2026)
+- Keputusan tim (15 Des 2026): **model AI menentukan persen warna dan kelas tarif** per halaman; backend memakai kelas dari model apa adanya untuk harga (hanya memvalidasi). Harga dihitung di backend, bukan di layanan AI
+- Alur: `upload-selesai` -> status `dihitung` -> antrian (`src/services/antrianAnalisis.js`, maks. `ANALISIS_KONKURENSI` bersamaan) -> unduh PDF dari Storage -> `POST {AI_URL}/predict` (format `ai-service`) -> validasi -> simpan per halaman + `confidence` -> harga -> `siap`/`gagal`
+- `GET /api/orders/:code/status` untuk polling; `upload-selesai` membalas `202`
+- `src/services/klienAi.js`: timeout per berkas, percobaan ulang untuk gangguan sementara (408/429/5xx/putus), tanpa ulang untuk berkas ditolak (4xx) atau kunci ditolak; pesan untuk pelanggan dibedakan (PDF rusak, layanan tidak tersedia, hasil tidak valid)
+- Validasi hasil model: jumlah halaman 1-300, halaman 1..N lengkap tanpa ganda, persen 0-100, kelas 0/10/30/70/100, confidence 0-1. Jumlah halaman sebenarnya menggantikan angka dari pelanggan
+- Admin: `confidence` dan tanda `perluDicek` per halaman; `POST /api/orders/:code/analisis-ulang` untuk pesanan `gagal`
+- Ketahanan: saat server start, pesanan `dihitung` yang terputus dijadwalkan ulang; penyapu tiap 5 menit menjadwalkan ulang yang macet > 15 menit dan menghapus pesanan `menunggu_upload` > 24 jam beserta berkasnya; proses ulang mengganti hasil lama (tidak ganda)
+- `GET /api/health/ai`; server menolak start bila konfigurasi analisis salah; mode `tiruan` bila `AI_URL` kosong
+- Migrasi `002_confidence_halaman.sql` (kolom `confidence`, indeks status analisis); diuji di PostgreSQL: database lama + migrasi identik dengan skema baru
+- Tes: 87 lolos (17 khusus Tahap 7 dengan server tiruan berformat sama dengan `ai-service`; uji "rusak sengaja" untuk percobaan ulang dan proses ulang)
+- Belum diuji dengan model asli dari sini (PyTorch tidak bisa dipasang di VM); uji akhir: `AI_URL` ke layanan Railway lalu `npm run uji:upload`
+- Permintaan ke tim AI: kunci akses, batas 300 halaman, konsistensi kelas vs persen (lihat kontrak bagian 3)
 
-## Tahap 8. Autentikasi
-- Admin: `POST /api/auth/login`, password di-hash (bcrypt), JWT
-- Login pelanggan opsional (Google atau email, kemungkinan lewat Supabase Auth). Pesanan lama milik `client_id` dihubungkan ke akun saat pelanggan login. Dikerjakan setelah alur utama MVP berjalan
+## Tahap 8. Autentikasi admin (selesai, 15 Des 2026)
+- `POST /api/auth/login` -> JWT HS256 (12 jam); password admin disimpan sebagai hash scrypt di `.env` (`ADMIN_PASSWORD_HASH`, dibuat dengan `npm run hash -- "password"`)
+- Menggantikan `ADMIN_API_KEY` sementara; semua endpoint admin memakai `Authorization: Bearer <token>`
+- Pembatas permintaan per IP: login 10/menit, tulis pesanan 20/menit (bisa diubah lewat `.env`)
+- Konfigurasi toko: `GET /api/config` (publik), `PUT /api/config` (admin); tabel `shop_config` (migrasi `001`)
+- Login pelanggan (Google/email) tetap opsional, dikerjakan setelah alur utama MVP berjalan
+
+## Penggabungan backend (15 Des 2026)
+Repo sempat memiliki dua backend: `backend/` dan `backend-tes/` (Ainurrahmahputri, 8 Des, mengikuti `docs/API.md` lama). Disatukan menjadi **`backend/` saja**:
+- Diambil dari `backend-tes`: JWT + hash scrypt (`src/utils/keamanan.js`), pembatas permintaan, skrip `npm run hash`, konfigurasi toko (kunci JSON sama dengan frontend)
+- Tidak diambil (di luar MVP atau sudah diganti): bukti bayar + cek AI, stok, keuangan, QRIS/foto toko, rumus harga A4/F4/A3, upload multipart, kontrak AI `/price`
+- `backend-tes/` dihapus; kodenya tetap ada di riwayat Git (commit `6853736`, PR #2)
+- Frontend perlu disesuaikan ke kontrak `docs/api/endpoint-backend.md`
 
 ## Untuk tim lain
 - Frontend (Ainur): ganti `clientId()` di `frontend/src/api/client.js` dari `Math.random` ke `crypto.randomUUID()`; sesuaikan alur upload ke signed URL dan polling status analisis

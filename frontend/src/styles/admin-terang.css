@@ -1,0 +1,154 @@
+/* ===== Dashboard admin: tema terang (putih, emas secukupnya). Dimuat setelah legacy.css, menimpa tema gelap lama. ===== */
+body #admin{
+  --ink:#2a2418;--muted:#6b6454;--line:#ebe5d4;--tint:#f7f3e8;--forest:#1f1a10;
+  --em:#7a5a0e;--gold:#946a10;--gold2:#b8892b;--goldt:#7a5a0e;--bad:#b3261e;--ok:#2d7a4b;
+  --card:#ffffff;--dash:rgba(42,36,24,.14);
+  background:#fbf9f3;color:var(--ink)
+}
+body[data-mode=admin]{background:#fbf9f3}
+body #admin .adm{background:#fbf9f3}
+body #admin .side{background:#ffffff;border-right:1px solid var(--line)}
+body #admin .sbrand b{color:var(--forest)}
+body #admin .sbrand small{color:var(--muted)}
+body #admin .sbrand .logo{--logo-bg:#0f3a2d;--logo-g:#ffffff;--logo-fold:#d9b45a;width:38px;height:38px}
+body #admin .side nav button{color:#5c5545}
+body #admin .side nav button:hover{background:#f7f3e8;color:var(--forest)}
+body #admin .side nav button.on{background:#f6edd3;color:#6b4d08;box-shadow:inset 3px 0 0 #b8892b}
+body #admin .side .out{color:#5c5545}
+body #admin .side .out:hover{background:#f7f3e8}
+body #admin .ah h2{color:var(--forest)}
+body #admin .ah{border-bottom:1px solid var(--line);padding:0 0 18px}
+body #admin .ah p{color:var(--muted)}
+body #admin .eb{color:var(--muted)}
+body #admin .lv i{background:#b8892b}
+/* kartu angka */
+body #admin .kpi,body #admin .kpi.hl,body #admin .kpi:first-child,body #admin .kpi.hl:first-child,body #admin .kpi:nth-child(n){background:#ffffff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(60,45,10,.04)}
+body #admin .kpi:nth-child(1){border-top:3px solid #b8892b}
+body #admin .kpi:nth-child(4){background:#fbf3dc;border-color:#ecdba5}
+body #admin .kpi small,body #admin .kpi.hl small,body #admin .kpi em{color:var(--muted)}
+body #admin .kpi b,body #admin .kpi.hl b{color:var(--forest)}
+body #admin .kpi:nth-child(4) small,body #admin .kpi:nth-child(4) em{color:#6b5a2a}
+body #admin .kpi:nth-child(4) b{color:#4d3708}
+body #admin .panel{background:#ffffff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(60,45,10,.04)}
+body #admin .panel h3{color:var(--forest)}
+body #admin table.t th{color:var(--muted);border-bottom-color:var(--line)}
+body #admin table.t td{border-bottom:1px solid #f1ecdd}
+body #admin table.t tr:hover td{background:#fcfaf4}
+body #admin table.t tfoot td{border-top-color:var(--line)}
+/* filter & tombol */
+body #admin .fl button{background:#f4efe1;color:#5c5545;border:0}
+body #admin .fl button:hover{background:#ece4cd}
+body #admin .fl button.on{background:#946a10;color:#ffffff}
+body #admin .btn.primary{background:#946a10;color:#ffffff}
+body #admin .btn.primary:hover{background:#7a5a0e}
+body #admin .btn.ghost{color:var(--forest);border:1px solid #d9d0b6;background:#ffffff}
+body #admin .btn.ghost:hover{background:#f7f3e8}
+body #admin .btn.danger{color:#b3261e;border-color:#e8bdb7;background:#fff}
+body #admin .btn[disabled]{opacity:.45}
+body #admin .lnk{color:#7a5a0e}
+/* isian */
+body #admin .inp,body #admin .step input,body #admin .step button,body #admin textarea.inp,body #admin select.inp{background:#ffffff;border:1px solid #d9d0b6;color:var(--ink);border-radius:10px}
+body #admin .inp:focus{border-color:#946a10;box-shadow:0 0 0 3px rgba(184,137,43,.18);outline:0}
+body #admin .inp::placeholder{color:#a09882}
+body #admin .inp[type=month],body #admin .inp[type=date],body #admin .inp[type=time]{color-scheme:light}
+body #admin .lbl{color:var(--muted)}
+body #admin .opt{background:#fff;border-color:#d9d0b6;color:#5c5545}
+body #admin .opt.on{background:#f6edd3;border-color:#b8892b;color:#6b4d08}
+/* lencana status */
+body #admin .code{background:#f4efe1;color:var(--forest)}
+body #admin .badge{background:#f1ede0;color:#5c5545}
+body #admin .badge.s-menunggu,body #admin .badge.s-draft,body #admin .badge.s-menghitung{background:#fbf0cd;color:#7a5a0e}
+body #admin .badge.s-dikonfirmasi,body #admin .badge.s-dicetak{background:#e3eefa;color:#1f4f7d}
+body #admin .badge.s-siap,body #admin .badge.s-selesai{background:#dff1e6;color:#1f6a3e}
+body #admin .badge.s-ditolak,body #admin .badge.s-gagal{background:#fbe3df;color:#a3281d}
+body #admin .aiok.y{background:#dff1e6;color:#1f6a3e}
+body #admin .aiok.m{background:#fbf0cd;color:#7a5a0e}
+body #admin .res.ok{background:#e4f3ea;color:#1f6a3e}
+body #admin .res.bad{background:#fbe6e2;color:#a3281d}
+body #admin .res.warn{background:#fbf0cd;color:#7a5a0e}
+body #admin .note,body #admin .empty{color:var(--muted)}
+body #admin .x{background:#f1ede0;color:var(--forest)}
+body #admin .spin{border-color:rgba(0,0,0,.12);border-top-color:#946a10}
+body #admin .low{color:#b3261e}
+/* grafik */
+body #admin .bars i{background:#d9b45a}
+body #admin .bars em{color:#6b4d08}
+body #admin .mrow .b{background:#f1ede0}
+body #admin .mrow .b i{background:#b8892b}
+/* ringkasan berkas / halaman berwarna / harga */
+body #admin .halwarna span{border-color:var(--line);color:var(--ink)}
+body #admin .halwarna span.w{background:#fbf0cd}
+body #admin .halwarna span.cek{border-color:#c58a12;color:#7a5a0e}
+body #admin .mbox{background:#fff}
+/* pengalih desktop/HP di pojok */
+body[data-mode=admin] .dsw .sg{background:#ffffff;border:1px solid #d9d0b6;backdrop-filter:none}
+body[data-mode=admin] .dsw button{color:#5c5545}
+body[data-mode=admin] .dsw button.on{background:#f6edd3;color:#6b4d08}
+/* tampilan HP */
+body[data-av=m][data-mode=admin]{background:#ece6d3}
+body[data-av=m] #admin{background:#ece6d3}
+body[data-av=m] #admin .adm{background:#fbf9f3;box-shadow:0 0 0 1px #e1d9c2}
+body[data-av=m] #admin .side{background:#ffffff;border-top:1px solid var(--line)}
+body[data-av=m] #admin .side nav button.on{box-shadow:inset 0 3px 0 #b8892b}
+body[data-av=m] #admin table.t.resp tr{background:#ffffff;border:1px solid var(--line)}
+/* ===== Perpaduan hijau (sidebar & tombol utama) + putih + emas ===== */
+body #admin{--g1:#0f3a2d;--g2:#1d5a43;--g3:#e3f0e8}
+body #admin .side{background:var(--g1);border-right:0}
+body #admin .sbrand .logo{--logo-bg:#f6edd3;--logo-g:#0f3a2d;--logo-fold:#b8892b}
+body #admin .sbrand b{color:#ffffff}
+body #admin .sbrand small{color:#b9d3c6}
+body #admin .side nav button{color:#cfe2d8}
+body #admin .side nav button:hover{background:rgba(255,255,255,.08);color:#ffffff}
+body #admin .side nav button.on{background:rgba(217,180,90,.18);color:#f3dfa6;box-shadow:inset 3px 0 0 #d9b45a}
+body #admin .side .out{color:#cfe2d8}
+body #admin .side .out:hover{background:rgba(255,255,255,.08);color:#fff}
+body #admin .fl button.on{background:var(--g2);color:#ffffff}
+body #admin .btn.primary{background:var(--g2);color:#ffffff}
+body #admin .btn.primary:hover{background:var(--g1)}
+body #admin .kpi b,body #admin .kpi.hl b{color:var(--g1)}
+body #admin .kpi:nth-child(1){border-top:3px solid var(--g2)}
+body #admin .kpi:nth-child(4) b{color:#4d3708}
+body #admin .ah h2,body #admin .panel h3{color:var(--g1)}
+body #admin .lv{color:var(--g2)}
+body #admin .inp:focus{border-color:var(--g2);box-shadow:0 0 0 3px rgba(29,90,67,.16)}
+body #admin .opt.on{background:var(--g3);border-color:var(--g2);color:var(--g1)}
+body #admin .spin{border-top-color:var(--g2)}
+body #admin .lnk{color:var(--g2)}
+body #admin .mrow .b i{background:var(--g2)}
+body[data-mode=admin] .dsw button.on{background:var(--g3);color:var(--g1)}
+body[data-av=m] #admin .side{background:var(--g1);border-top:0}
+body[data-av=m] #admin .side nav button.on{box-shadow:inset 0 3px 0 #d9b45a}
+/* ===== Revisi: latar putih bersih, kotak angka emas ===== */
+body #admin,body[data-mode=admin],body #admin .adm,body[data-av=m] #admin .adm{background:#ffffff}
+body[data-av=m][data-mode=admin],body[data-av=m] #admin{background:#f1efe8}
+body #admin .kpi,body #admin .kpi.hl,body #admin .kpi:first-child,body #admin .kpi.hl:first-child,body #admin .kpi:nth-child(n){background:#d4b062;border:1px solid #c29e4c;border-top:1px solid #c29e4c;box-shadow:none}
+body #admin .kpi small,body #admin .kpi.hl small,body #admin .kpi em,body #admin .kpi:nth-child(4) small,body #admin .kpi:nth-child(4) em{color:#3d3410}
+body #admin .kpi b,body #admin .kpi.hl b,body #admin .kpi:nth-child(4) b{color:#0f3a2d}
+body #admin .panel{border:1px solid #eadfba;box-shadow:none}
+body #admin .ah{border-bottom:1px solid #eadfba}
+body #admin .fl button{background:#f7f2e2;color:#5c5030}
+body #admin .fl button:hover{background:#efe6c8}
+body #admin table.t td{border-bottom:1px solid #f3edd8}
+body #admin .inp,body #admin .step input,body #admin .step button,body #admin textarea.inp,body #admin select.inp{border:1px solid #e0d3a6}
+body #admin .lv i{background:#c29e4c}
+/* ===== Revisi 3: bersih & elegan — putih dominan, emas hanya sebagai aksen halus ===== */
+body #admin .kpi,body #admin .kpi.hl,body #admin .kpi:first-child,body #admin .kpi.hl:first-child,body #admin .kpi:nth-child(n){background:#ffffff;border:1px solid #ece3c4;border-radius:14px;box-shadow:inset 4px 0 0 #c9a54e}
+body #admin .kpi:nth-child(4){background:#fbf6e6;border-color:#e6d9a8}
+body #admin .kpi small,body #admin .kpi.hl small,body #admin .kpi em{color:#6b6454}
+body #admin .kpi:nth-child(4) small,body #admin .kpi:nth-child(4) em{color:#6b5d2e}
+body #admin .kpi b,body #admin .kpi.hl b,body #admin .kpi:nth-child(4) b{color:#0f3a2d}
+body #admin .panel{border:1px solid #efe8d2;border-radius:14px}
+body #admin .ah{border-bottom:1px solid #e9dfba}
+body #admin .fl button{background:#faf6ea;color:#5c5030;border:1px solid #efe6c8}
+body #admin .fl button:hover{background:#f4ecd2}
+body #admin .fl button.on{background:#0f3a2d;color:#fff;border-color:#0f3a2d}
+body #admin .btn.primary{background:#0f3a2d}
+body #admin .btn.primary:hover{background:#1d5a43}
+body #admin .side{background:#0f3a2d}
+body #admin .kpis .kpi,body #admin .kpis .kpi.hl,body #admin .kpis .kpi.hl:first-child,body #admin .kpis .kpi:first-child{background:#ffffff;border:1px solid #ece3c4;border-radius:14px;box-shadow:inset 4px 0 0 #c9a54e}
+body #admin .kpis .kpi:nth-child(4){background:#fbf6e6;border-color:#e6d9a8}
+body #admin .kpis .kpi.hl{border:1px solid #ece3c4!important;box-shadow:inset 4px 0 0 #c9a54e!important}
+body #admin .kpis .kpi.hl:nth-child(4){border-color:#e6d9a8!important}
+body #admin .kpis .kpi:first-child,body #admin .kpis .kpi.hl:first-child{border:1px solid #ece3c4!important;padding-left:22px!important;box-shadow:inset 4px 0 0 #c9a54e!important}
+body #admin .kpi.hl,body #admin .kpi.hl:first-child,body #admin .stats5 .kpi.hl{border:1px solid #ece3c4!important;box-shadow:inset 4px 0 0 #c9a54e!important;padding-left:22px!important}
+body #admin .kpi.hl:nth-child(4),body #admin .stats5 .kpi.hl:nth-child(4){border-color:#e6d9a8!important}

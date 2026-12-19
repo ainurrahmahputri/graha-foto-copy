@@ -5,7 +5,7 @@ import { hap } from "../../fx/effects.js";
 import Modal from "../ui/Modal.jsx";
 
 export default function LoginModal() {
-  const { loginOpen, setLoginOpen, enterAdmin } = useApp();
+  const { loginOpen, setLoginOpen, enterAdmin, jalur, nav } = useApp();
   const [u, setU] = useState(""), [p, setP] = useState(""), [err, setErr] = useState(""), [shake, setShake] = useState(false), [busy, setBusy] = useState(false);
   const first = useRef(null);
 
@@ -24,7 +24,7 @@ export default function LoginModal() {
   };
 
   return (
-    <Modal id="loginM" on={loginOpen} shake={shake} onClose={() => setLoginOpen(false)}>
+    <Modal id="loginM" on={loginOpen} shake={shake} onClose={() => { setLoginOpen(false); if (jalur.view === "admin") nav("/"); }}>
       <h3>Masuk admin</h3>
       <div className="grp"><label className="lbl">Nama</label><input className="inp" ref={first} autoComplete="off" value={u} onChange={(e) => setU(e.target.value)} /></div>
       <div className="grp"><label className="lbl">Password</label>

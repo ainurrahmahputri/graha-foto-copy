@@ -71,7 +71,7 @@ export default function Landing() {
         <div className="hbody">
           <span className="eb">Cetak tanpa antre</span>
           <h1>Mau print apa<i>hari ini?</i></h1>
-          <p>Kirim file dari HP, pilih ukuran dan jilidnya, bayar, lalu ambil di toko.</p>
+          <p>Kirim file, bayar, ambil di toko.</p>
           <div className="uses">Biasa dicetak: <span className="win"><span ref={word}>{USES[0]}</span></span></div>
           <div className="cta">
             <button className="btn gold" onClick={(e) => wipe(e, () => { go("app"); goTab(1); })}>Mulai print</button>

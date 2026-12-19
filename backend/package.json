@@ -11,7 +11,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "uji:upload": "node scripts/uji-alur-upload.js"
+    "uji:upload": "node scripts/uji-alur-upload.js",
+    "hash": "node scripts/hash-password.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

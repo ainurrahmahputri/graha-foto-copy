@@ -1,3 +1,5 @@
+> ⚠️ **USANG sejak 15 Des 2026.** Kontrak yang berlaku: [`docs/api/endpoint-backend.md`](api/endpoint-backend.md) (backend tunggal di folder `backend/`). Dokumen ini disimpan hanya sebagai referensi frontend lama.
+
 # Kontrak API (untuk tim backend Express)
 
 Front end sudah memanggil endpoint di bawah lewat `src/api/client.js`. Selama backend belum siap, front end jalan dalam **mode demo** (data di localStorage). Begitu `VITE_API_URL` diisi, semua panggilan pindah ke Express tanpa mengubah komponen.

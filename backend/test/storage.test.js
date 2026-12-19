@@ -36,3 +36,15 @@ test("error Storage menjadi StorageError 500 (detail disembunyikan)", async () =
   const db = dbTiruan({ list: { data: null, error: { message: "Bucket not found" } } });
   await assert.rejects(buatStorageSupabase(db, "x").daftarObjek("orders/A"), (e) => e instanceof StorageError && e.status === 500);
 });
+
+test("unduh dan hapus", async () => {
+  const blob = new Blob([Buffer.from("%PDF-isi")]);
+  const db = dbTiruan({ download: { data: blob, error: null } });
+  const st = buatStorageSupabase(db, "order-files");
+  assert.equal((await st.unduh("orders/A/0.pdf")).toString(), "%PDF-isi");
+  await st.hapus(["orders/A/0.pdf", "orders/A/1.pdf"]);
+  assert.deepEqual(db.log.filter((x) => x[0] !== "bucket"), [["download", "orders/A/0.pdf"], ["remove", ["orders/A/0.pdf", "orders/A/1.pdf"]]]);
+  const kosong = dbTiruan({});
+  await buatStorageSupabase(kosong, "x").hapus([]);
+  assert.equal(kosong.log.length, 0);
+});
