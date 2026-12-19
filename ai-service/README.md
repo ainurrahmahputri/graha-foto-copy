@@ -10,6 +10,16 @@ Pada pemesanan jarak jauh, pelanggan dan admin perlu memperkirakan tarif cetak d
 
 Eksperimen menggunakan dataset internal sintetis/contoh yang dikurasi tim, bukan dokumen atau data pribadi pelanggan asli. Notebook mengambil sampel seimbang sebanyak 5.000 gambar dari kumpulan yang tersedia, dengan pemisahan grup tanpa kebocoran `id_grup` antar-split. Notebook mencatat kategori sumber sebanyak 2.635 `augmented`, 2.114 `synthetic`, dan 251 `original`. Notebook tidak menjelaskan lebih lanjut arti label sumber `original`; label tersebut tidak digunakan di sini untuk menyimpulkan bahwa data berasal dari pelanggan.
 
+### Alasan Penggunaan Sampel 5.000 dari 20.000 Gambar
+
+Pengurangan dari 20.000 gambar menjadi 5.000 dilakukan sebagai keputusan eksperimen yang terkontrol, bukan sebagai kesimpulan bahwa 5.000 adalah jumlah optimal. Alasan utamanya sebagai berikut:
+
+- **Keterbatasan sumber daya pelatihan.** Lingkungan eksperimen menggunakan GPU Colab dan gambar berukuran `384 × 384`, batch size 32, serta pelatihan berulang untuk beberapa konfigurasi model dan 20 epoch pada model utama. Sampel 5.000 memperkecil jumlah iterasi per epoch, waktu eksekusi, penggunaan memori, dan risiko sesi Colab berhenti sebelum seluruh percobaan selesai.
+- **Penyetaraan lima kelas tarif.** Tiap kelas memiliki 1.000 gambar dengan pembagian 700/150/150 untuk train/validasi/test. Desain ini mencegah model lebih mudah belajar hanya karena salah satu kelas memiliki jumlah gambar jauh lebih besar.
+- **Mengurangi ketergantungan pada data berulang atau turunan.** Pengambilan sampel mempertahankan proporsi sumber `augmented`, `synthetic`, dan `original` secara relatif sambil membatasi ukuran data yang dilatih. Keputusan ini juga membantu eksperimen lebih cepat menemukan konfigurasi arsitektur dasar sebelum mempertimbangkan penggunaan data tambahan.
+
+Catatan: 5.000 gambar perlu dipahami sebagai subset praktis untuk tahap eksperimen awal. Hasil pada data nyata dapat membutuhkan sampling ulang, penambahan data yang lebih beragam, validasi lintas grup tambahan, atau pelatihan ulang.
+
 | Kelas tarif | Train | Validasi | Test | Total |
 |---:|---:|---:|---:|---:|
 | 0 | 700 | 150 | 150 | 1.000 |
@@ -144,12 +154,15 @@ Contoh bentuk respons JSON (nilai prediksi dan saran di bawah hanya ilustrasi fo
 
 Setiap entri `rincian` memuat nomor halaman, estimasi persentase warna, kelas tarif, dan confidence klasifikasi. Untuk unggahan JPG/PNG, `total_halaman` bernilai 1. Jika `saran=false`, kunci `saran` tidak ditambahkan ke hasil prediksi.
 
+Respons endpoint didokumentasikan menggunakan Pydantic: `RincianHalaman`, `PredictResponse`, `HealthResponse`, dan `ErrorResponse`. Pada `/docs`, pilih tombol **Authorize**, masukkan nilai `AI_API_KEY` tanpa awalan `Bearer`, lalu coba `POST /predict`. FastAPI menambahkan skema HTTP Bearer pada Swagger UI dan mengirim header `Authorization: Bearer <AI_API_KEY>`.
+
 Error yang ditangani endpoint:
 
 | HTTP | Kondisi | Contoh `detail` |
 |---:|---|---|
 | `400` | File kosong atau ekstensi selain PDF/JPG/JPEG/PNG. | `File kosong.` atau pesan format tidak didukung. |
-| `422` | Berkas gagal dibaca/diproses, misalnya PDF atau gambar rusak. | `Gagal memproses file (kemungkinan file rusak): ...` |
+| `401` | `AI_API_KEY` dikonfigurasi tetapi token Bearer tidak diberikan atau tidak cocok. | `Kunci akses tidak valid.` |
+| `422` | PDF lebih dari 300 halaman, berkas rusak, atau gagal diproses. | `PDF terlalu panjang. Maksimal 300 halaman.` atau `Gagal memproses file (kemungkinan file rusak): ...` |
 
 ## Menjalankan Lokal dan Docker
 
@@ -158,6 +171,7 @@ Error yang ditangani endpoint:
 - Python 3.11 sesuai base image Docker.
 - File bobot yang cocok tersedia pada `ai-service/models/`. Jalur yang dimuat aplikasi adalah `models/best_custom_5block.pth`.
 - `GEMINI_API_KEY` diperlukan untuk analisis Gemini. Tanpa key, prediksi warna tetap dapat berjalan dan fungsi saran kembali ke hasil pemeriksaan aturan jika pemanggilan AI gagal.
+- `AI_API_KEY` opsional. Bila dikonfigurasi, seluruh permintaan `POST /predict` wajib menyertakan `Authorization: Bearer <AI_API_KEY>`; bila kosong, autentikasi belum diwajibkan untuk kompatibilitas lokal.
 
 ### Python virtual environment
 
@@ -169,6 +183,7 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 export GEMINI_API_KEY="isi-dengan-api-key-anda"
+export AI_API_KEY="isi-dengan-api-kunci-layanan-ai"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
@@ -182,6 +197,7 @@ Jalankan dari direktori `ai-service/`, yang berisi `Dockerfile`, `requirements.t
 docker build -t graha-ai .
 docker run --rm -p 8000:8000 \
   -e GEMINI_API_KEY="isi-dengan-api-key-anda" \
+  -e AI_API_KEY="isi-dengan-api-kunci-layanan-ai" \
   graha-ai
 ```
 
