@@ -37,6 +37,8 @@ export default function Step2() {
       ["Halaman × salinan", `${calc.pages} × ${draft.copies}`],
     ] : [
       ["Kertas", draft.size + (draft.sides === "2" ? ", bolak-balik" : ", satu sisi")],
+      ["Warna", draft.modeWarna === "bw" ? "Semua hitam putih" : "Otomatis per halaman"],
+      ...(draft.orient === "portrait" || draft.orient === "landscape" ? [["Orientasi", draft.orient === "portrait" ? "Potret" : "Lanskap"]] : []),
       ["Jilid", { none: "Tanpa jilid", staples: "Staples", spiral: "Spiral" }[draft.bind]],
       ["Laminating", draft.laminating ? "Ya" : "Tidak"],
       ["Salinan", draft.copies],

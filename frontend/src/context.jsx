@@ -8,7 +8,7 @@ import { burst, hap } from "./fx/effects.js";
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
-export const DRAFT0 = { files: [], color: "bw", size: "A4", sides: "1", copies: 1, bind: "none", pickup: "today", name: "", wa: "", note: "", laminating: false, jam: "" };
+export const DRAFT0 = { files: [], color: "bw", size: "A4", sides: "1", copies: 1, bind: "none", pickup: "today", name: "", wa: "", note: "", laminating: false, jam: "", modeWarna: "auto", orient: "auto" };
 const NOTIFY = ["dikonfirmasi", "dicetak", "siap", "selesai", "ditolak", "diproses", "gagal"];
 
 /* Alamat halaman: /  (beranda), /pesan/berkas|konfirmasi|bayar|lacak, /admin/pesanan|keuangan|stok|harga|pengaturan */

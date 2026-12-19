@@ -9,3 +9,4 @@
 @import "./legacy.css" layer(components);
 @import "./admin-terang.css" layer(components);
 @import "./chatbot.css" layer(components);
+@import "./fitur-pesan.css" layer(components);

@@ -26,7 +26,8 @@ export function validasiPesananBaru(body, tarif) {
   const laminating = body.laminating ?? false;
   if (typeof laminating !== "boolean") throw new ValidasiError("Pilihan laminating harus true atau false.");
 
-  const { jilid, sisi } = body;
+  const { jilid, sisi, modeWarna } = body;
+  if (modeWarna !== undefined && !["auto", "bw"].includes(modeWarna)) throw new ValidasiError("Pilihan mode warna tidak valid.");
   if (jilid !== undefined && !["none", "staples", "spiral"].includes(jilid)) throw new ValidasiError("Pilihan jilid tidak valid.");
   if (sisi !== undefined && !["1", "2"].includes(sisi)) throw new ValidasiError("Pilihan sisi cetak tidak valid.");
 
@@ -56,7 +57,7 @@ export function validasiPesananBaru(body, tarif) {
     return { idx: i, nama: n, ukuran: b.ukuran, jumlahHalaman: b.jumlahHalaman };
   });
 
-  return { nama, noWa, jenisKertas: body.jenisKertas, rangkap, laminating, catatan, jilid, sisi, berkas: berkasBersih };
+  return { nama, noWa, jenisKertas: body.jenisKertas, rangkap, laminating, catatan, jilid, sisi, modeWarna, berkas: berkasBersih };
 }
 
 /** Memvalidasi body PATCH /api/orders/:code (admin). */

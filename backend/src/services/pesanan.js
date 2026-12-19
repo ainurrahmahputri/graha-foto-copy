@@ -17,6 +17,13 @@ import { validasiPesananBaru, validasiUbahPesanan, validasiFilterDaftar } from "
 const PERCOBAAN_KODE = 5;
 const bulat2 = (x) => Math.round(x * 100) / 100;
 
+/** rincian_harga menyimpan juga "perBerkas"; bentuk "rincian" untuk API tetap seperti sebelumnya. */
+function rincianTanpaBerkas(r) {
+  if (!r) return r;
+  const { perBerkas, ...sisa } = r; // eslint-disable-line no-unused-vars
+  return sisa;
+}
+
 /** Mengubah baris database menjadi JSON untuk API (camelCase). */
 export function keJson(o, { admin = false, detail = false, ambangConfidence = 0.6 } = {}) {
   const berkas = [...(o.order_files ?? [])].sort((a, b) => a.idx - b.idx);
@@ -33,12 +40,14 @@ export function keJson(o, { admin = false, detail = false, ambangConfidence = 0.
     catatan: o.catatan ?? null,
     jilid: o.jilid ?? "none",
     sisi: o.sisi ?? "1",
+    modeWarna: o.mode_warna ?? "auto",
     ambilAt: o.ambil_at ?? null,
     totalHalaman: berkas.reduce((a, f) => a + (f.jumlah_halaman ?? 0), 0),
     harga: o.harga_estimasi == null ? null : {
       estimasi: o.harga_estimasi,
       mentah: Number(o.harga_mentah),
-      rincian: o.rincian_harga,
+      rincian: rincianTanpaBerkas(o.rincian_harga),
+      perBerkas: o.rincian_harga?.perBerkas ?? null,
       versiTarif: o.versi_tarif,
       tarifSimulasi: o.tarif_simulasi,
       final: o.harga_final ?? null,
@@ -147,7 +156,11 @@ export async function prosesAnalisis(repo, storage, code, { tarif = null, analis
     const halaman = [];
     const halamanWarna = {};
     let halamanBw = 0;
+    const paksaBw = o.mode_warna === "bw"; // pelanggan memilih semua halaman dicetak hitam putih
+    const perBerkas = [];
     for (const f of files) {
+      let bwFile = 0;
+      const warnaFile = {};
       const mentah = await analisis({ file: f, storage, code });
       const hasil = bacaHasilBerkas(mentah, tarif);
       if (mentah.saran) await repo.updateFile(f.id, { saran: mentah.saran });
@@ -156,9 +169,11 @@ export async function prosesAnalisis(repo, storage, code, { tarif = null, analis
       }
       for (const h of hasil.halaman) {
         halaman.push({ file_id: f.id, no_halaman: h.noHalaman, persen_warna: h.persenWarna, kelas_warna: h.kelasWarna, confidence: h.confidence });
-        if (h.kelasWarna === 0) halamanBw++;
-        else halamanWarna[h.kelasWarna] = (halamanWarna[h.kelasWarna] ?? 0) + 1;
+        if (h.kelasWarna === 0 || paksaBw) { halamanBw++; bwFile++; }
+        else { halamanWarna[h.kelasWarna] = (halamanWarna[h.kelasWarna] ?? 0) + 1; warnaFile[h.kelasWarna] = (warnaFile[h.kelasWarna] ?? 0) + 1; }
       }
+      const hf = hitungHarga({ jenisKertas: o.jenis_kertas, halamanBw: bwFile, halamanWarna: warnaFile, rangkap: o.rangkap, laminating: o.laminating }, tarif);
+      perBerkas.push({ idx: f.idx, nama: f.nama_asli, halaman: hf.totalHalaman, bw: bwFile, warna: warnaFile, harga: bulat2(hf.hargaMentah) });
     }
     await repo.deletePagesForFiles(files.map((f) => f.id)); // bila dijalankan ulang
     await repo.insertPages(halaman);
@@ -168,7 +183,7 @@ export async function prosesAnalisis(repo, storage, code, { tarif = null, analis
       pesan_analisis: null,
       harga_estimasi: h.hargaEstimasi,
       harga_mentah: bulat2(h.hargaMentah),
-      rincian_harga: Object.fromEntries(Object.entries(h.rincian).map(([k, v]) => [k, bulat2(v)])),
+      rincian_harga: { ...Object.fromEntries(Object.entries(h.rincian).map(([k, v]) => [k, bulat2(v)])), perBerkas },
       versi_tarif: h.versiTarif,
       tarif_simulasi: h.tarifSimulasi,
     });
@@ -204,6 +219,7 @@ export async function buatPesanan(repo, storage, clientId, body, { tarif = tarif
         catatan: data.catatan,
         ...(data.jilid ? { jilid: data.jilid } : {}),
         ...(data.sisi ? { sisi: data.sisi } : {}),
+        ...(data.modeWarna && data.modeWarna !== "auto" ? { mode_warna: data.modeWarna } : {}),
         ...(ambil ? { ambil_at: ambil } : {}),
         tarif_simulasi: (tarif.tarif_simulasi ?? []).includes(data.jenisKertas),
       });

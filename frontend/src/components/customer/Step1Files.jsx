@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../../context.jsx";
 import { dayLabel, rp } from "../../lib/format.js";
-import { pdfPages } from "../../lib/files.js";
+import { pdfPages, periksaPdf } from "../../lib/files.js";
 import { nudge } from "../../fx/effects.js";
 import PageTitle from "../ui/PageTitle.jsx";
 import { useBar } from "./PayBar.jsx";
@@ -9,6 +9,16 @@ import { isDemo } from "../../api/client.js";
 import { SIZES } from "../../lib/config.js";
 import { bacaHalaman } from "../../lib/halaman.js";
 import { batasJam } from "../../lib/jam.js";
+import PdfPreview from "./PdfPreview.jsx";
+
+/* Preset hanya mengisi pilihan awal; semuanya tetap bisa diubah pelanggan. */
+const PRESET = [
+  { k: "biasa", l: "Dokumen biasa", s: "Satu sisi", v: { sides: "1", bind: "none", copies: 1, modeWarna: "auto" } },
+  { k: "makalah", l: "Makalah", s: "Bolak-balik, staples", v: { sides: "2", bind: "staples", copies: 1, modeWarna: "auto" } },
+  { k: "praktikum", l: "Laporan praktikum", s: "Satu sisi, spiral", v: { sides: "1", bind: "spiral", copies: 1, modeWarna: "auto" } },
+  { k: "skripsi", l: "Skripsi", s: "Bolak-balik, spiral, 3 salinan", v: { sides: "2", bind: "spiral", copies: 3, modeWarna: "auto" } },
+  { k: "modul", l: "Modul perkuliahan", s: "Bolak-balik, spiral, hitam putih", v: { sides: "2", bind: "spiral", copies: 1, modeWarna: "bw" } },
+];
 
 let fid = 0;
 const UP_ICON = (s) => (
@@ -22,18 +32,30 @@ export default function Step1() {
   const [over, setOver] = useState(false);
   const [leaving, setLeaving] = useState(() => new Set());
   const [bump, setBump] = useState(false);
+  const [memeriksa, setMemeriksa] = useState([]);
+  const [ditolak, setDitolak] = useState([]);
+  const [lihat, setLihat] = useState(null);
   const dropCard = useRef(null), nameEl = useRef(null);
   const P = cfg.prices;
 
   const addFiles = async (list) => {
-    const fresh = [];
+    const fresh = [], tolak = [];
+    setDitolak([]);
     for (const f of list) {
       if (!isDemo && !/\.pdf$/i.test(f.name)) { toast(`${f.name} bukan PDF`); continue; }
       if (!isDemo && f.size > 10 * 1024 * 1024) { toast(`${f.name} terlalu besar (maks. 10 MB)`); continue; }
       if (isDemo && f.size > 2.5 * 1024 * 1024 && !f.type.startsWith("image/")) { toast(`${f.name} terlalu besar (maks. 2,5 MB)`); continue; }
       const isPdf = /\.pdf$/i.test(f.name);
-      fresh.push({ id: ++fid, file: f, name: f.name, size: f.size, pages: isPdf ? await pdfPages(f) : 1, auto: isPdf, img: f.type.startsWith("image/"), fresh: true });
+      let halaman = 1, valid = false;
+      if (isPdf && !isDemo) {
+        setMemeriksa((m) => [...m, f.name]);
+        try { halaman = await periksaPdf(f); valid = true; }
+        catch (e) { tolak.push(e.message); continue; }
+        finally { setMemeriksa((m) => { const i = m.indexOf(f.name); return i < 0 ? m : [...m.slice(0, i), ...m.slice(i + 1)]; }); }
+      } else if (isPdf) halaman = await pdfPages(f);
+      fresh.push({ id: ++fid, file: f, name: f.name, size: f.size, pages: halaman, auto: isPdf, valid, img: f.type.startsWith("image/"), fresh: true });
     }
+    if (tolak.length) setDitolak(tolak);
     if (!fresh.length) return;
     setDraft((d) => ({ ...d, files: [...d.files, ...fresh] }));
     setOrder(null);
@@ -50,6 +72,8 @@ export default function Step1() {
     setTimeout(() => { patchDraft({ files: draft.files.filter((f) => f.id !== id) }); setLeaving((s) => { const n = new Set(s); n.delete(id); return n; }); }, 210);
   };
   const setPages = (id, v) => patchDraft({ files: draft.files.map((f) => (f.id === id ? { ...f, pages: Math.max(1, +v || 1) } : f)) });
+  const pakaiPreset = (p) => { patchDraft(p.v); setBump(true); setTimeout(() => setBump(false), 350); toast(`Preset ${p.l} dipakai. Kamu masih bisa mengubahnya.`); };
+  const presetAktif = PRESET.find((p) => Object.entries(p.v).every(([k, v]) => draft[k] === v))?.k;
   const setCopies = (v) => patchDraft({ copies: Math.max(1, Math.min(500, v)) });
   const step = (d) => { setCopies(draft.copies + d); setBump(true); setTimeout(() => setBump(false), 350); };
 
@@ -98,14 +122,24 @@ export default function Step1() {
           {UP_ICON(34)}
           <b>Pilih file</b>
         </label>
+        {ditolak.length > 0 && (
+          <div className="galat-berkas" role="alert">
+            <ul>{ditolak.map((m) => <li key={m}>{m}</li>)}</ul>
+            <button onClick={() => setDitolak([])} aria-label="Tutup pesan">&times;</button>
+          </div>
+        )}
         <div>
+          {memeriksa.map((n, i) => (
+            <div className="frow cek" key={`m${i}`}><div className="nm">{n}<small><span className="spin d" /> Memeriksa PDF…</small></div></div>
+          ))}
           {draft.files.map((f) => (
             <div key={f.id}>
             <div className={"frow" + (f.fresh ? " fin" : "") + (leaving.has(f.id) ? " fout" : "")}>
-              <div className="nm">{f.name}<small>{(f.size / 1024).toFixed(0)} KB{f.auto ? ", halaman terdeteksi" : ", isi jumlah halaman"}</small></div>
+              <div className="nm">{f.name}<small>{(f.size / 1024).toFixed(0)} KB{f.valid ? " · PDF valid, halaman terbaca" : f.auto ? ", halaman terdeteksi" : ", isi jumlah halaman"}</small></div>
               <input type="number" min="1" value={f.pages} onChange={(e) => setPages(f.id, e.target.value)} />
               <small>hlm</small>
-              <button className="x" onClick={() => remove(f.id)}>&times;</button>
+              {f.auto && <button className="lihat" onClick={() => setLihat(f.id)} aria-label={`Lihat ${f.name}`}>Lihat</button>}
+              <button className="x" onClick={() => remove(f.id)} aria-label={`Hapus ${f.name}`}>&times;</button>
             </div>
             {!isDemo && !leaving.has(f.id) && <div className="grp mt-2 mb-3">
               <label className="lbl">Halaman yang mau diprint</label>
@@ -120,7 +154,20 @@ export default function Step1() {
 
       <div className="card">
         <h3>Opsi cetak</h3>
+        <div className="grp preset"><label>Preset cepat</label>
+          <div className="opts">
+            {PRESET.map((p) => (
+              <button key={p.k} className={"opt" + (presetAktif === p.k ? " on" : "")} onClick={() => pakaiPreset(p)}>{p.l}<small>{p.s}</small></button>
+            ))}
+          </div>
+          <div className="pesan-info">Preset hanya mengisi pilihan awal. Ukuran kertas, laminating, dan lainnya tetap kamu atur sendiri.</div>
+        </div>
         {isDemo && <div className="grp"><label>Warna</label>{opts("color", [["bw", "Hitam Putih"], ["color", "Berwarna"]])}</div>}
+        {!isDemo && <div className="grp"><label>Warna cetak</label>
+          {opts("modeWarna", [["auto", "Otomatis", "Campuran, dicek per halaman"], ["bw", "Semua hitam putih", "Lebih hemat"]])}
+          <div className="pesan-info">{draft.modeWarna === "bw" ? "Semua halaman dicetak hitam putih dan dihargai tarif hitam putih." : "Halaman berwarna dan hitam putih dipisah otomatis, harga mengikuti hasil analisis tiap halaman."}</div>
+        </div>}
+        {!isDemo && <div className="grp"><label>Orientasi</label>{opts("orient", [["auto", "Sesuai berkas"], ["portrait", "Potret"], ["landscape", "Lanskap"]])}</div>}
         <div className="grp"><label>Ukuran kertas</label>{opts("size", SIZES.map((s) => [s, s === "F4" ? "F4 / Folio" : s]))}</div>
         <div className="grp"><label>Sisi</label>{opts("sides", [["1", "Satu sisi"], ["2", "Bolak-balik"]])}</div>
         <div className="grp"><label>Jilid</label>
@@ -159,6 +206,7 @@ export default function Step1() {
         <div className="grp"><label className="lbl">Catatan</label>
           <input className="inp" placeholder={isDemo ? "Contoh: halaman 1-10 saja" : "Contoh: cover pakai kertas tebal"} value={draft.note} onChange={(e) => patchDraft({ note: e.target.value }, true)} /></div>
       </div>
+      <PdfPreview item={draft.files.find((x) => x.id === lihat) || null} onClose={() => setLihat(null)} />
     </>
   );
 }

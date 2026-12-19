@@ -2,7 +2,7 @@
 
 | File | Isi |
 |---|---|
-| `schema.sql` | Semua tabel (sudah mencakup migrasi 001–006), tipe status, trigger `updated_at`, dan Row Level Security |
+| `schema.sql` | Semua tabel (sudah mencakup migrasi 001–007), tipe status, trigger `updated_at`, dan Row Level Security |
 | `storage.sql` | Dua bucket privat: `order-files` (PDF, maks. 10 MB) dan `bukti-bayar` (foto JPEG, maks. 5 MB) |
 | `migrasi/` | Untuk database yang **sudah dibuat lebih dulu**. Database baru tidak perlu menjalankannya |
 
@@ -16,6 +16,7 @@ Migrasi di `migrasi/` dijalankan berurutan, masing-masing sekali. Semuanya aman 
 | `004_status_akun_keuangan.sql` | Kolom `tahap`, tabel `akun_pelanggan` dan `pengeluaran` | belum punya akun pelanggan |
 | `005_harga_jam_saran_stok.sql` | Kolom `jilid`, `sisi`, `ambil_at`, `saran`, tabel `harga_toko` dan `stok` | belum punya harga admin dan stok |
 | `006_chatbot.sql` | Tabel `chat_messages` (riwayat chatbot per perangkat) | belum punya tabel riwayat chat |
+| `007_mode_warna.sql` | Kolom `orders.mode_warna` (`auto` / `bw`) | belum punya pilihan mode warna |
 
 ## Struktur tabel
 
@@ -65,6 +66,6 @@ Tarif dasar ada di `backend/src/config/tarif.json` (tercatat di Git). Harga yang
 
 Skema diuji di PostgreSQL dengan role tiruan Supabase (`anon`, `authenticated`, `service_role`):
 - `schema.sql` + `storage.sql` dapat dijalankan ulang tanpa error.
-- Hasilnya identik dengan skema lama ditambah migrasi 001–006 (kolom, constraint, indeks, RLS, hak akses, dan bucket sama persis).
+- Hasilnya identik dengan skema lama ditambah migrasi 001–007 (kolom, constraint, indeks, RLS, hak akses, dan bucket sama persis).
 - Data tidak valid ditolak (jilid, tahap, metode bayar, pengeluaran Rp0, baris kedua di tabel satu-baris).
 - RLS memblokir `anon` dan `authenticated`, dan penghapusan bertingkat bekerja.

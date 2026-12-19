@@ -3,7 +3,7 @@
 -- Jalankan di Supabase: Dashboard > SQL Editor > tempel seluruh isi file ini > Run.
 -- Aman dijalankan ulang pada database kosong. Untuk mengubah skema yang sudah
 -- berisi data, buat file migrasi baru, jangan menjalankan ulang file ini.
--- Isi file ini sudah mencakup migrasi 001-005. Database BARU cukup menjalankan
+-- Isi file ini sudah mencakup migrasi 001-007. Database BARU cukup menjalankan
 -- file ini (lalu storage.sql); migrasi hanya untuk database yang dibuat lebih dulu.
 --
 -- Prinsip:
@@ -44,6 +44,7 @@ create table if not exists public.orders (
   catatan          text check (catatan is null or char_length(catatan) <= 500),
   jilid            text not null default 'none' check (jilid in ('none', 'staples', 'spiral')),
   sisi             text not null default '1' check (sisi in ('1', '2')),    -- 1 = satu sisi, 2 = bolak-balik (belum memengaruhi harga)
+  mode_warna       text not null default 'auto' check (mode_warna in ('auto', 'bw')), -- auto = ikuti analisis AI, bw = semua hitam putih (migrasi 007)
   ambil_at         timestamptz,                                            -- jam ambil pilihan pelanggan (migrasi 005)
 
   status_analisis  public.status_analisis not null default 'menunggu_upload',

@@ -17,6 +17,8 @@ const fmtAmbil = (iso) => new Date(iso).toLocaleString("id-ID", { timeZone: "Asi
 const keUI = (o) => ({
   bind: o.jilid || "none",
   sides: o.sisi || "1",
+  modeWarna: o.modeWarna || "auto",
+  perBerkas: o.harga?.perBerkas ?? null,
   pickupLabel: o.ambilAt ? fmtAmbil(o.ambilAt) : null,
   rincian: o.harga?.rincian ?? null,
   hargaFinal: o.harga?.final ?? null,
@@ -85,9 +87,10 @@ export function buatLiveApi(http) {
         } else dipilih.push({ file: x.file, pages: x.pages });
       }
       files = dipilih;
+      if (f.orient === "portrait" || f.orient === "landscape") info.push(`Orientasi: ${f.orient === "portrait" ? "potret" : "lanskap"}`);
       const catatan = [...info, f.note.trim()].filter(Boolean).join(" | ").slice(0, 500);
       const o = await http("POST", "/orders", {
-        nama: f.name, noWa: f.wa, jenisKertas: f.size, rangkap: f.copies, laminating: !!f.laminating, catatan: catatan || null, jilid: f.bind, sisi: f.sides, ambilAt: waktuAmbil(f),
+        nama: f.name, noWa: f.wa, jenisKertas: f.size, rangkap: f.copies, laminating: !!f.laminating, catatan: catatan || null, jilid: f.bind, sisi: f.sides, ...(f.modeWarna === "bw" ? { modeWarna: "bw" } : {}), ambilAt: waktuAmbil(f),
         berkas: files.map((x) => ({ nama: x.file.name, ukuran: x.file.size, jumlahHalaman: Math.min(300, Math.max(1, +x.pages || 1)) })),
       });
       for (const u of o.upload) await unggah(u.signedUrl, files[u.idx].file);

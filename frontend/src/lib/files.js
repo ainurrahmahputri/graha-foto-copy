@@ -33,6 +33,36 @@ export async function pdfPages(file) {
   } catch { return 1; }
 }
 
+/*
+  Memeriksa PDF sebelum diterima (mode live): kosong, bukan PDF, terkunci password, rusak, terlalu banyak halaman.
+  Mengembalikan jumlah halaman. Pesan galat ditulis untuk pelanggan. Berkas yang tidak bisa dibaca pdf-lib
+  tetapi tampak utuh (ada penutup %%EOF) tetap diterima; analisis di server yang menentukan.
+*/
+export const MAKS_HALAMAN_PDF = 300;
+export async function periksaPdf(file) {
+  const buf = await file.arrayBuffer();
+  if (!buf.byteLength) throw new Error(`${file.name} kosong (0 KB). Pilih file yang berisi.`);
+  const latin1 = (a) => new TextDecoder("latin1").decode(a);
+  if (!latin1(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))).includes("%PDF-")) {
+    throw new Error(`${file.name} bukan PDF yang valid. Simpan atau ekspor dokumenmu sebagai PDF dulu.`);
+  }
+  let n;
+  try {
+    const { PDFDocument } = await import("pdf-lib");
+    n = (await PDFDocument.load(buf)).getPageCount();
+  } catch (e) {
+    if (/encrypt/i.test(`${e?.name} ${e?.message}`)) {
+      throw new Error(`${file.name} dikunci dengan password. Buka kuncinya, simpan ulang sebagai PDF, lalu unggah lagi.`);
+    }
+    const ekor = latin1(new Uint8Array(buf, Math.max(0, buf.byteLength - 2048)));
+    if (!ekor.includes("%%EOF")) throw new Error(`${file.name} rusak atau tidak lengkap. Coba unduh atau simpan ulang PDF-nya.`);
+    return await pdfPages(file); // tampak utuh tetapi tidak terbaca pdf-lib: serahkan ke analisis server
+  }
+  if (n < 1) throw new Error(`${file.name} tidak punya halaman.`);
+  if (n > MAKS_HALAMAN_PDF) throw new Error(`${file.name} ${n} halaman, melebihi batas ${MAKS_HALAMAN_PDF} halaman per berkas. Pecah menjadi beberapa PDF.`);
+  return n;
+}
+
 /* QRIS contoh (kotak acak) sampai admin mengunggah QRIS asli. */
 export function fakeQR() {
   let s = 7, g = "";

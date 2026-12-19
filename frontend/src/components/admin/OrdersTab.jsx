@@ -64,7 +64,7 @@ export default function OrdersTab({ orders, err, refresh, newRows }) {
                   <td data-l="Pesanan"><span className="code">{o.code}</span><br /><small style={muted}>{fmtDateTime(o.createdAt)}</small></td>
                   <td data-l="Pelanggan"><b>{o.name}</b>{o.wa && <><br /><small style={muted}>{o.wa}</small></>}{o.pickupLabel && <><br /><small style={muted}>Ambil: {o.pickupLabel}</small></>}</td>
                   <td data-l="Detail cetak">{o.files.length} berkas, {o.pages} hlm × {o.copies}<br />
-                    <small style={muted}>{isDemo ? <>{optLabel(o)}{o.bind !== "none" ? ", jilid " + o.bind : ""}</> : <>{[o.size, o.sides === "2" ? "bolak-balik" : "satu sisi", o.bind !== "none" && "jilid " + o.bind, o.laminating && "laminating"].filter(Boolean).join(", ")}</>}</small>
+                    <small style={muted}>{isDemo ? <>{optLabel(o)}{o.bind !== "none" ? ", jilid " + o.bind : ""}</> : <>{[o.size, o.sides === "2" ? "bolak-balik" : "satu sisi", o.modeWarna === "bw" && "semua hitam putih", o.bind !== "none" && "jilid " + o.bind, o.laminating && "laminating"].filter(Boolean).join(", ")}</>}</small>
                     {o.note && <><br /><small className="text-(color:--em)">“{o.note}”</small></>}</td>
                   <td data-l="Pembayaran"><b>{o.total == null ? "—" : rp(o.total)}</b>
                     {o.payMethod && <><br /><small style={muted}>{o.payMethod.toUpperCase()}</small></>}

@@ -70,6 +70,7 @@ Body:
 ```
 - `jenisKertas`: salah satu kunci di `GET /tarif` (`A4`, `Legal`, `Kertas Sertif`).
 - `jilid` (opsional, bawaan `none`): `none`, `staples`, atau `spiral`. Harganya dikali `rangkap` dan muncul di `harga.rincian.jilid`.
+- `modeWarna` (opsional, bawaan `"auto"`): `"auto"` mengikuti analisis warna AI per halaman (campuran hitam putih dan berwarna), `"bw"` menghitung semua halaman sebagai hitam putih. Hasil analisis AI tetap disimpan. Pesanan memakai migrasi 007; tanpa migrasi, kirim `auto` (tidak ada kolom yang ditulis).
 - `sisi` (opsional, bawaan `"1"`): `"1"` satu sisi, `"2"` bolak-balik. Nilainya disimpan untuk toko, **belum memengaruhi harga**.
 - `ambilAt` (opsional): waktu ambil format ISO 8601 dengan zona. Harus di masa depan, maksimal 7 hari dari sekarang, dan jamnya (WIB) di antara jam buka dan tutup toko; selain itu `400`.
 - `berkas`: 1–20 file PDF, maks. 10 MB per file, 1–300 halaman.
@@ -160,6 +161,7 @@ Buka `url` untuk mengunduh PDF dengan nama aslinya. `409` bila berkas belum diun
   "selesaiAt": null
 }
 ```
+- `modeWarna` (`auto`/`bw`) ada di setiap pesanan. `harga.perBerkas` (bila ada) berisi `[{ idx, nama, halaman, bw, warna: { kelas: jumlah }, harga }]`: harga cetak + laminating tiap berkas **sebelum pembulatan**; jilid dihitung per pesanan sehingga tidak ada di daftar ini. Total pesanan tetap `harga.estimasi` (pembulatan sekali di akhir). Pesanan lama bernilai `null`.
 - `harga` bernilai `null` selama analisis belum `siap`. `rincian.jilid` hanya ada bila pesanan memakai jilid.
 - `tahap` diatur admin: `dikonfirmasi`, `dicetak`, `siap`, atau `ditolak` (`null` = belum diproses). Untuk `ditolak`, alasan dari catatan admin muncul di `alasanTolak` dan bisa dibaca pelanggan.
 - `metodeBayar` (`qris`/`ewallet`/`bank`) dan `buktiAt` terisi setelah pelanggan mengirim bukti bayar.

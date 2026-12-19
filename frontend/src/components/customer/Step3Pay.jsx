@@ -20,6 +20,14 @@ function baris(o) {
   return r;
 }
 
+/* Ringkasan jumlah halaman dari hasil backend (perBerkas), untuk keterangan di rincian harga. */
+function hitungHalaman(o) {
+  if (!o.perBerkas?.length) return null;
+  const bw = o.perBerkas.reduce((a, b) => a + b.bw, 0);
+  const warna = o.perBerkas.reduce((a, b) => a + Object.values(b.warna || {}).reduce((x, y) => x + y, 0), 0);
+  return { bw, warna, total: bw + warna };
+}
+
 export default function Step3() {
   const { cfg, qris, order, setOrder, proof, setProof, payMethod, setPayMethod, goTab, toast, refreshMine } = useApp();
   const [checking, setChecking] = useState(false);
@@ -116,7 +124,19 @@ export default function Step3() {
       {o.rincian && (
         <details className="rinci">
           <summary>Rincian harga</summary>
-          {baris(o).map(([l, v]) => <div key={l}><span>{l}</span><b>{rp(v)}</b></div>)}
+          {(() => {
+            const h = hitungHalaman(o);
+            const ket = { "Cetak hitam putih": h && `${h.bw} halaman × ${o.copies} salinan`, "Cetak berwarna": h && `${h.warna} halaman × ${o.copies} salinan`, Laminating: h && `${h.total * o.copies} lembar`, Jilid: `${o.copies} salinan` };
+            return baris(o).map(([l, v]) => <div key={l}><span>{l}{ket[l] && <small className="sub">{ket[l]}</small>}</span><b>{rp(v)}</b></div>);
+          })()}
+          <div className="total"><span>Total seluruh pesanan</span><b>{rp(o.total)}</b></div>
+          {o.perBerkas?.length > 0 && (
+            <>
+              <span className="judul">Per dokumen (cetak{o.laminating ? " + laminating" : ""}, sebelum pembulatan)</span>
+              {o.perBerkas.map((b) => <div key={b.idx}><span>{b.nama}<small className="sub">{b.halaman} halaman × {o.copies} salinan</small></span><b>{rp(b.harga)}</b></div>)}
+            </>
+          )}
+          <span className="catatan">Tarif dihitung per lembar hasil cetak (kertas sudah termasuk). Harga final dikonfirmasi sistem dan admin toko.</span>
         </details>
       )}
       {o.saran?.length > 0 && (
