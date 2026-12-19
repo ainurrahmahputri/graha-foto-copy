@@ -37,12 +37,16 @@ Library utama layanan:
 | `torchvision` | Transformasi gambar untuk resize dan konversi tensor. |
 | `pymupdf` | Membaca halaman PDF, mengekstrak informasi halaman, dan merender halaman menjadi gambar. |
 | `Pillow` | Membuka dan mengonversi berkas gambar ke RGB. |
-| `google-genai` | Mengirim gambar halaman ke Gemini dan menerima saran terstruktur. |
-| `pydantic` | Mendefinisikan serta memvalidasi bentuk jawaban Gemini melalui `JawabanAI`. |
+| `google-genai` | Memanggil Gemini untuk saran kualitas, embedding (`gemini-embedding-001`), dan jawaban chatbot (`gemini-3.5-flash-lite`). |
+| `faiss-cpu` | Menyimpan dan mencari vektor embedding lokal dengan `IndexFlatIP` untuk RAG. |
+| `numpy` | Mengolah vektor float32 dan normalisasi L2 sebelum pencarian FAISS. |
+| `pydantic` | Mendefinisikan dan memvalidasi skema request/response API serta output JSON Gemini (`JawabanAI` dan `JawabanChat`). |
+| `tzdata` | Menyediakan data zona waktu `America/Los_Angeles` untuk reset penghitung kuota harian. |
 | `fastapi` | Mendefinisikan REST API, endpoint, dan validasi parameter request. |
 | `uvicorn` | Menjalankan aplikasi ASGI FastAPI. |
 | `python-multipart` | Memproses upload `multipart/form-data` pada endpoint prediksi. |
 
+Semua library di atas tercantum di `requirements.txt`
 `pydantic` tercantum secara eksplisit di `requirements.txt` dan digunakan untuk response endpoint serta structured output Gemini. Notebook juga menggunakan sejumlah library eksperimen/evaluasi yang tidak diperlukan untuk menjalankan API.
 
 ## Preprocessing dan Arsitektur Computer Vision
@@ -107,25 +111,7 @@ Penyetelan model 5-blok mengubah konfigurasi optimizer dan regularisasi (learnin
 
 Jika parameter `saran` pada endpoint bernilai `false`, proses Gemini dan pemeriksaan saran tidak dijalankan. Jika pemanggilan fungsi saran tetap gagal di level endpoint, nilai `saran` pada respons dapat berupa `null`.
 
-## Chatbot & RAG
-
-`app/rag.py` menyediakan chatbot berbasis pengetahuan internal yang memuat data dari folder `knowledge/`:
-
-1. Empat file Markdown membahas tarif/pembulatan, layanan operasional, cara pesan/upload, dan FAQ/eskalasi.
-2. `scripts/build_index.py` membagi Markdown menjadi chunk, membuat embedding `gemini-embedding-001` dengan `task_type="RETRIEVAL_DOCUMENT"`, lalu menyimpan FAISS `IndexFlatIP` dan `chunks.json` ke `models/rag_index/`.
-3. Pertanyaan dibedakan menjadi intent `tanya_produk_tarif`, `pemesanan_upload`, `cek_status_pesanan`, `keluhan_revisi`, dan `di_luar_konteks` sebelum pencarian RAG.
-4. Intent keluhan/revisi langsung diarahkan ke admin; status pesanan diarahkan ke pelacakan aplikasi web; topik di luar percetakan ditolak sopan.
-5. Intent yang membutuhkan fakta melakukan embedding pertanyaan `gemini-embedding-001` dengan `task_type="RETRIEVAL_QUERY"`, pencarian FAISS `RAG_TOP_K` (default 3), dan pengecekan `RAG_MIN_SCORE`.
-6. Jawaban akhir memakai `gemini-3.5-flash-lite`, `system_instruction`, structured output Pydantic, few-shot, serta mitigasi prompt injection. Vektor dinormalisasi L2 manual sebelum disimpan/dicari.
-
-Jika indeks belum dibentuk atau Gemini tidak tersedia, chatbot mengembalikan `503` dan tidak membuat server atau endpoint `/predict` gagal dijalankan. Kuota chatbot dibaca dari `CHAT_BATAS_HARIAN` (default 400) dan dicatat terpisah dari kuota saran `SARAN_BATAS_HARIAN` dengan reset zona `America/Los_Angeles`.
-
-| Metrik | Hasil |
-|---|---:|
-| Intent routing | Belum dijalankan |
-| Kebenaran fakta | Belum dijalankan |
-| Ketahanan prompt injection | Belum dijalankan |
-| Kasus uji tersedia | 11 kasus di `eval/uji_chatbot.json` |
+Kasus uji tersedia
 
 ## REST API dan Error
 
@@ -221,6 +207,7 @@ Error yang ditangani endpoint:
 | `413` | Ukuran upload melampaui `MAX_UPLOAD_MB`. | `Ukuran file melebihi 20 MB.` |
 | `415` | Isi berkas tidak cocok magic bytes ekstensi. | `Isi berkas bukan PDF/JPEG/PNG yang valid.` |
 | `422` | PDF lebih dari 300 halaman, berkas rusak, atau gagal diproses. | `PDF terlalu panjang. Maksimal 300 halaman.` atau `Gagal memproses file (kemungkinan file rusak): ...` |
+| `429` | Kuota harian chatbot (`CHAT_BATAS_HARIAN`) sudah habis. | `Batas harian chatbot tercapai. Coba lagi setelah reset zona waktu America/Los_Angeles.` |
 | `503` | Indeks RAG atau klien Gemini belum siap. | Pesan status indeks atau `GEMINI_API_KEY`. |
 
 ## Menjalankan Lokal dan Docker
@@ -247,7 +234,7 @@ export AI_API_KEY="isi-dengan-api-kunci-layanan-ai"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Buka `http://localhost:8000/` untuk health check dan `http://localhost:8000/docs` untuk Swagger UI.
+Buka `https://graha-foto-copy-production.up.railway.app` untuk health check dan `https://graha-foto-copy-production.up.railway.app/docs` untuk Swagger UI.
 
 ### Docker
 
@@ -265,19 +252,24 @@ Container menggunakan Python 3.11, menginstal PyTorch CPU, menyalin kode dan bob
 
 Dependensi layanan tercantum di `requirements.txt`. Dependency utama mencakup FastAPI, Uvicorn, `python-multipart`, PyMuPDF, Pillow, PyTorch, Torchvision, `google-genai`, `pydantic`, `numpy`, `faiss-cpu`, dan `tzdata`. `gdown` telah dihapus karena tidak ada impornya di folder `ai-service/`.
 
-## Keterbatasan
+### Keterbatasan
 
-Evaluasi model warna pada notebook dilakukan pada dataset sintetis/contoh yang seimbang, bukan pada seluruh variasi dokumen nyata pelanggan. Performa pada dokumen, kualitas scan, tata letak, dan printer di luar cakupan data uji dapat berbeda. Saran Gemini dan estimasi warna/tarif adalah panduan awal; admin percetakan tetap perlu memverifikasi berkas dan keputusan tarif sebelum pemrosesan cetak.
+- Evaluasi model warna dilakukan pada dataset sintetis/contoh yang seimbang, bukan variasi penuh dokumen pelanggan asli. Akurasi pada hasil scan, tata letak, dan printer di luar data uji dapat berbeda.
+- Estimasi warna, kelas tarif, dan saran Gemini hanya panduan awal; verifikasi akhir tetap di admin percetakan.
+- dokumen `knowledge/` perlu diperbarui dan indeks dibangun ulang begitu data lebih lengkap tersedia.
+- Routing intent chatbot masih berbasis kata kunci. Pertanyaan harian tanpa kata kunci yang terdaftar (misalnya "Hari Minggu buka nggak?", "Cara bayar gimana?", atau "Minta nomor WA") bisa jatuh ke `di_luar_konteks`, sedangkan prompt injection yang memuat kata seperti `toko` bisa lolos ke intent tarif.
+- Empat dari 19 chunk di `models/rag_index/chunks.json` saat ini hanya berisi baris judul `# ...`, dan default `RAG_MIN_SCORE` masih `0.0`, sehingga penyaringan konteks yang kurang relevan belum ketat.
+- Indeks FAISS yang ada di repo dibangun di Google Colab dengan `google-genai 2.34.0`, sementara `requirements.txt` mematok `google-genai>=3.9,<4`. Pengujian live `POST /chat` dengan versi SDK di `requirements.txt` tetap perlu dijalankan sebelum produksi.
 
-## Contoh env RAG/build index
+## Membangun Ulang Indeks RAG
 
-Untuk membangun indeks RAG secara manual, jalankan perintah berikut setelah mengatur variabel lingkungan yang diperlukan:
+Indeks `models/rag_index/` dibangun ulang setiap kali isi `knowledge/` berubah lewat notebook `notebooks/Membangun_Indeks_FAISS_&_Embedding_Dokumen_untuk_RAG.ipynb` (set `GEMINI_API_KEY` sebagai environment variable sebelum menjalankan sel terakhir, lalu salin hasil `index.faiss` dan `chunks.json` ke `ai-service/models/rag_index/`).
+
+Contoh variabel environment saat menjalankan API lokal:
 
 ```bash
 export GEMINI_API_KEY="isi-dengan-api-key-anda"
 export AI_API_KEY="isi-dengan-api-kunci-layanan-ai"
 export ALLOW_UNAUTH_LOCAL=false
 export CORS_ORIGINS="http://localhost:5173,http://localhost:3000"
-python scripts/build_index.py
 uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
