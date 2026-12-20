@@ -10,6 +10,17 @@ Pada pemesanan jarak jauh, pelanggan dan admin perlu memperkirakan tarif cetak d
 
 Eksperimen menggunakan dataset internal sintetis/contoh yang dikurasi tim, bukan dokumen atau data pribadi pelanggan asli. Notebook mengambil sampel seimbang sebanyak 5.000 gambar dari kumpulan yang tersedia, dengan pemisahan grup tanpa kebocoran `id_grup` antar-split. Notebook mencatat kategori sumber sebanyak 2.635 `augmented`, 2.114 `synthetic`, dan 251 `original`. Notebook tidak menjelaskan lebih lanjut arti label sumber `original`; label tersebut tidak digunakan di sini untuk menyimpulkan bahwa data berasal dari pelanggan.
 
+### Hubungan dengan Dokumentasi Data Science
+
+Bagian data, sampling, label kelas, dan proses pembelajaran model pada README ini merupakan ringkasan dari dokumentasi Data Science. Penjelasan lengkap mengenai asal dataset sintetis, arti kategori sumber, pembagian data per `id_grup`, hubungan persentase warna dengan kelas tarif, serta keterbatasan data tersedia di [README Data Science](../data-science/README.md).
+
+Bukti eksperimen dan hasil evaluasi dapat dilihat pada:
+
+- [Notebook eksperimen model](../notebooks/Eksperimen_model2.ipynb)
+- [File hasil evaluasi test](../notebooks/hasil_evaluasi_test_from_scratch.csv)
+
+Dokumentasi Data Science digunakan sebagai acuan konsep dan metodologi eksperimen, sedangkan README ini menjelaskan bagaimana hasil tersebut diterapkan pada layanan AI dan API produksi.
+
 ### Alasan Penggunaan Sampel 5.000 dari 20.000 Gambar
 
 Pengurangan dari 20.000 gambar menjadi 5.000 dilakukan sebagai keputusan eksperimen yang terkontrol, bukan sebagai kesimpulan bahwa 5.000 adalah jumlah optimal. Alasan utamanya sebagai berikut:
